@@ -214,6 +214,7 @@ def get_installed_distribution(
     name: str,
     *,
     path: Path | None = None,
+    include_system_site: bool = False,
 ) -> InstalledDistribution | None:
     """获取已安装的分发信息
 
@@ -222,11 +223,18 @@ def get_installed_distribution(
             软件包名 (任意写法)
         path (Path | None):
             限定搜索的安装目录, 为 None 时查询当前解释器环境
+        include_system_site (bool):
+            指定目录缺少分发时, 继续查询当前解释器的 purelib 和 platlib。
 
     Returns:
         InstalledDistribution | None: 已安装的分发信息, 未安装时为 ``None``
     """
     distribution = find_distribution(name, path=path)
+    if distribution is None and path is not None and include_system_site:
+        for site_path in _site_packages_paths():
+            distribution = find_distribution(name, path=Path(site_path))
+            if distribution is not None:
+                break
     if distribution is None:
         return None
     version = _distribution_version(distribution)

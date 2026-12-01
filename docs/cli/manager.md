@@ -13,6 +13,13 @@ sd-webui-all-in-one self-manager check aria2
 ```
 *注：当退出代码非 0 时说明需要更新。*
 
+### 检查指定目录的依赖
+```bash
+sd-webui-all-in-one self-manager check requirements requirements.txt --target <包目录> [--include-system-site]
+```
+
+默认只查询目标目录里的包。加上 `--include-system-site` 后，目标目录中缺少的包会继续从当前解释器的系统安装目录（`purelib`、`platlib`）查找。如果两边都有同名包，以目标目录中的版本判断。退出码 `0` 表示无需安装，`3` 表示有依赖未满足，其他非零值表示检查失败。
+
 ### 检查并更新 Pip
 ```bash
 sd-webui-all-in-one self-manager check pip [选项]

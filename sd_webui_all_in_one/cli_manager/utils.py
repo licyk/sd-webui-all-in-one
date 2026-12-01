@@ -1097,8 +1097,9 @@ def register_manager(
 
     requirements = check_sub.add_parser("requirements", help="检查依赖声明 (0: 已满足, 3: 需要安装, 其他: 无法检查)")
     requirements.add_argument("file", type=Path, help="pip 依赖文件")
-    requirements.add_argument("--target", type=Path, required=True, help="仅查询此安装目录")
-    requirements.set_defaults(func=lambda args: check_requirements(args.file, args.target))
+    requirements.add_argument("--target", type=Path, required=True, help="优先查询此安装目录")
+    requirements.add_argument("--include-system-site", action="store_true", help="目标目录缺少分发时也查询当前解释器的系统安装目录")
+    requirements.set_defaults(func=lambda args: check_requirements(args.file, args.target, include_system_site=args.include_system_site))
 
     # check aria2
     check_aria2_p = check_sub.add_parser("aria2", help="检查 Aria2 是否需要更新 (当退出代码非 0 时则说明需要更新)")
