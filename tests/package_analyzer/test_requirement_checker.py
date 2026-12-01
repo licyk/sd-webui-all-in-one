@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 
 import pytest
 
@@ -36,6 +37,7 @@ def site(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(site_dir))
 
     def install(name, version, requires=(), direct_url=None):
+        previous_mtime = site_dir.stat().st_mtime_ns
         dist_info = site_dir / f"{name.replace('-', '_')}-{version}.dist-info"
         dist_info.mkdir()
         lines = ["Metadata-Version: 2.1", f"Name: {name}", f"Version: {version}"]
@@ -43,6 +45,8 @@ def site(tmp_path, monkeypatch):
         (dist_info / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if direct_url is not None:
             (dist_info / "direct_url.json").write_text(json.dumps(direct_url), encoding="utf-8")
+        # importlib.metadata caches directory listings by mtime, which can stay unchanged on Windows.
+        os.utime(site_dir, ns=(site_dir.stat().st_atime_ns, previous_mtime + 1_000_000_000))
         return dist_info
 
     return install
