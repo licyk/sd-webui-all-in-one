@@ -264,7 +264,7 @@ $script:HotpatcherPortSpecified = $PSBoundParameters.ContainsKey("HotpatcherPort
 $script:SD_TRAINER_INSTALLER_VERSION = 585
 $script:UPDATE_TIME_SPAN = 3600
 # SD WebUI All In One 内核最低版本
-$script:CORE_MINIMUM_VER = "2.6.26"
+$script:CORE_MINIMUM_VER = "2.6.27"
 # PATH
 & {
     $sep = $([System.IO.Path]::PathSeparator)
