@@ -88,6 +88,11 @@ def get_invokeai_torch_version_specs() -> list[tuple[str, str]] | None:
 def get_invokeai_require_torch_version() -> str:
     """获取 InvokeAI 依赖的 PyTorch 版本
 
+    返回值只用于选择 PyTorch 镜像源 (`get_pytorch_mirror_type`), 不用于拼接
+    `torch==<版本>` 安装声明: InvokeAI 7.0 起对 torch 只声明范围 (`torch<3.0,>=2.7.0`),
+    把范围的下界当成精确版本会生成不存在的版本号. 真正下发给安装器的声明由
+    `components.get_pytorch_for_invokeai()` 按环境标记筛选后给出.
+
     Returns:
         str:
             PyTorch 版本

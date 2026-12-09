@@ -36,6 +36,7 @@ from sd_webui_all_in_one.pkg_manager import (
 )
 from sd_webui_all_in_one.package_analyzer import (
     Requirement,
+    default_environment,
     get_package_version_from_library,
 )
 from sd_webui_all_in_one.pytorch_manager import (
@@ -130,68 +131,92 @@ def get_pytorch_mirror_type_for_ivnokeai(
     return get_pytorch_mirror_type(torch_ver=torch_ver, device_type=device_type)
 
 
+def _applicable_requirements(
+    package_names: tuple[str, ...],
+) -> dict[str, list[str]]:
+    """按环境标记筛选 InvokeAI 元数据中指定软件包的依赖声明
+
+    依赖声明中的环境标记 (PEP 508) 必须逐条求值后才能使用: 同一软件包可能有多条按平台
+    或按 extra 区分的分支, 例如
+
+    ```
+    torchvision==0.29.0+cu134; sys_platform == "win32" and platform_machine == "ARM64"
+    torchvision
+    torchvision==0.28.0+cu130; (...) and extra == "cuda"
+    ```
+
+    直接丢弃标记 (例如 `require.split(";")[0]`) 会把 Windows ARM64 专用的版本固定当成
+    所有平台的约束, 导致安装器在别的平台上找不到对应发行包.
+
+    含 `extra` 的声明只有在请求了对应 extra 时才生效, 本函数的调用方都不请求 extra,
+    因此这类分支会被丢弃; 其余分支保留上游声明的原始版本约束, 由安装器合并求解.
+
+    Args:
+        package_names (tuple[str, ...]):
+            需要收集的软件包名 (已规范化)
+
+    Returns:
+        dict[str, list[str]]:
+            软件包名到依赖声明列表的映射, 顺序与传入的 `package_names` 一致;
+            没有适用的声明时对应列表为空
+    """
+    found: dict[str, list[str]] = {name: [] for name in package_names}
+    environment = default_environment()
+
+    try:
+        invokeai_requires = importlib.metadata.requires("invokeai") or []
+    except importlib.metadata.PackageNotFoundError:
+        return found
+
+    for require in invokeai_requires:
+        requirement = Requirement.try_parse(require)
+        if requirement is None or requirement.url is not None:
+            continue
+
+        package_name = requirement.normalized_name
+        if package_name not in found:
+            continue
+
+        if requirement.marker is not None:
+            # 只要标记里出现 extra, 就说明该分支依赖对应 extra 被请求
+            if requirement.marker.extra_names():
+                continue
+            if not requirement.applies_to(environment):
+                continue
+
+        declaration = f"{requirement.name}{requirement.specifier}".strip()
+        if declaration not in found[package_name]:
+            found[package_name].append(declaration)
+
+    return found
+
+
 def get_pytorch_for_invokeai() -> str:
     """获取 InvokeAI 所依赖的 PyTorch 包版本声明
+
+    只保留环境标记在当前环境下成立的声明, 并保留上游声明的原始版本约束 (例如 `torch<3.0,>=2.7.0`).
+    同名声明可能有多条分支 (按平台和 extra 区分), 未请求的 extra 分支会被丢弃,
+    剩余分支的约束全部保留, 交由安装器合并求解.
 
     Returns:
         str:
             PyTorch 包版本声明
     """
-    pytorch_ver = []
-    try:
-        invokeai_requires = importlib.metadata.requires("invokeai") or []
-    except importlib.metadata.PackageNotFoundError:
-        invokeai_requires = []
-
-    torch_added = False
-    torchvision_added = False
-    torchaudio_added = False
-
-    for require in invokeai_requires:
-        requirement = Requirement.try_parse(require)
-        if requirement is None:
-            continue
-        package_name = requirement.normalized_name
-        require = require.split(";")[0].strip()
-
-        if package_name == "torch" and not torch_added:
-            pytorch_ver.append(require)
-            torch_added = True
-
-        if package_name == "torchvision" and not torchvision_added:
-            pytorch_ver.append(require)
-            torchvision_added = True
-
-        if package_name == "torchaudio" and not torchaudio_added:
-            pytorch_ver.append(require)
-            torchaudio_added = True
-
-    return " ".join([str(x).strip() for x in pytorch_ver])
+    declarations = _applicable_requirements(("torch", "torchvision", "torchaudio"))
+    return " ".join(declaration for names in declarations.values() for declaration in names)
 
 
 def get_xformers_for_invokeai() -> str:
     """获取 InvokeAI 所依赖的 xFormers 包版本声明
 
+    只保留环境标记在当前环境下成立的声明. 未请求 `xformers` extra 时 InvokeAI 不声明 xFormers,
+    此时返回空字符串, 由调用方回退到 PyTorch 版本表.
+
     Returns:
         str: xFormers 包版本声明
     """
-    pytorch_ver = []
-    try:
-        invokeai_requires = importlib.metadata.requires("invokeai") or []
-    except importlib.metadata.PackageNotFoundError as _:
-        invokeai_requires = []
-
-    for require in invokeai_requires:
-        requirement = Requirement.try_parse(require)
-        if requirement is None:
-            continue
-        package_name = requirement.normalized_name
-        require = require.split(";")[0].strip()
-        if package_name == "xformers":
-            pytorch_ver.append(require)
-            break
-
-    return " ".join([str(x).strip() for x in pytorch_ver])
+    declarations = _applicable_requirements(("xformers",))
+    return " ".join(declaration for names in declarations.values() for declaration in names)
 
 
 def _ensure_invokeai_package_installed(

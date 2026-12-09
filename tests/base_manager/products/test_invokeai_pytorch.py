@@ -13,6 +13,70 @@ INVOKEAI_6_14_REQUIRES = [
     'torch==2.7.1+cu128; (sys_platform != "linux" or platform_machine != "aarch64") and extra == "cuda"',
 ]
 
+# InvokeAI 7.0 的真实声明形态: 同一软件包按平台/extra 拆成多条分支,
+# 且 Windows ARM64 分支排在第一条。
+INVOKEAI_7_0_REQUIRES = [
+    'torch<3.0,>=2.7.0; sys_platform != "darwin"',
+    'torch<2.8.0,>=2.7.0; sys_platform == "darwin"',
+    'torch==2.14.0+cu134; sys_platform == "win32" and platform_machine == "ARM64"',
+    'torchvision==0.29.0+cu134; sys_platform == "win32" and platform_machine == "ARM64"',
+    "torchvision",
+    'torchvision==0.28.0+cu130; ((sys_platform == "linux" and platform_machine == "x86_64") or (sys_platform == "win32" and platform_machine != "ARM64")) and extra == "cuda"',
+    'xformers>=0.0.28.post1; sys_platform != "darwin" and extra == "xformers"',
+]
+
+
+def _use_requires(monkeypatch, requires):
+    monkeypatch.setattr(components.importlib.metadata, "requires", lambda name: requires if name == "invokeai" else [])
+
+
+def _use_environment(monkeypatch, **fields):
+    monkeypatch.setattr(components, "default_environment", lambda: {"python_version": "3.12", **fields})
+
+
+def test_invokeai_pytorch_requires_skip_windows_arm64_pins(monkeypatch):
+    """Windows ARM64 专用的 torch/torchvision 版本固定不得泄漏到其它平台."""
+    _use_requires(monkeypatch, INVOKEAI_7_0_REQUIRES)
+    _use_environment(monkeypatch, sys_platform="linux", platform_machine="x86_64")
+
+    assert components.get_pytorch_for_invokeai() == "torch<3.0,>=2.7.0 torchvision"
+
+
+def test_invokeai_pytorch_requires_keep_macos_range(monkeypatch):
+    """macOS 使用独立的上界, 不能被其它平台的声明覆盖."""
+    _use_requires(monkeypatch, INVOKEAI_7_0_REQUIRES)
+    _use_environment(monkeypatch, sys_platform="darwin", platform_machine="arm64")
+
+    assert components.get_pytorch_for_invokeai() == "torch<2.8.0,>=2.7.0 torchvision"
+
+
+def test_invokeai_pytorch_requires_keep_windows_arm64_pins(monkeypatch):
+    """Windows ARM64 上这些固定才是正确的, 必须保留."""
+    _use_requires(monkeypatch, INVOKEAI_7_0_REQUIRES)
+    _use_environment(monkeypatch, sys_platform="win32", platform_machine="ARM64")
+
+    assert components.get_pytorch_for_invokeai() == "torch<3.0,>=2.7.0 torch==2.14.0+cu134 torchvision==0.29.0+cu134 torchvision"
+
+
+def test_invokeai_xformers_requires_respect_extra_marker(monkeypatch):
+    """xformers 声明带 extra 标记, 未请求 extra 时不应下发."""
+    _use_requires(monkeypatch, INVOKEAI_7_0_REQUIRES)
+    _use_environment(monkeypatch, sys_platform="linux", platform_machine="x86_64")
+
+    assert components.get_xformers_for_invokeai() == ""
+
+
+def test_invokeai_pytorch_requires_without_invokeai(monkeypatch):
+    """未安装 InvokeAI 时返回空字符串, 由调用方回退到 PyTorch 版本表."""
+
+    def missing(_name):
+        raise components.importlib.metadata.PackageNotFoundError
+
+    monkeypatch.setattr(components.importlib.metadata, "requires", missing)
+
+    assert components.get_pytorch_for_invokeai() == ""
+    assert components.get_xformers_for_invokeai() == ""
+
 
 def test_invokeai_torch_version_specs_only_keep_applicable_markers(monkeypatch):
     monkeypatch.setattr(lifecycle.importlib.metadata, "requires", lambda name: INVOKEAI_6_14_REQUIRES if name == "invokeai" else [])
