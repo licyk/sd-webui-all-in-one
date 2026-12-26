@@ -146,11 +146,12 @@ https://stable.repo.amd.com/rocm/whl-next
 ```
 """
 
-ROCM_LINUX_PYTORCH_TYPE_LIST: list[PyTorchDeviceType] = [*ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST, "rocm7.2"]
+ROCM_LINUX_PYTORCH_TYPE_LIST: list[PyTorchDeviceType] = [*ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST, "rocm7.2", "rocm10.1", "rocm10.2"]
 """Linux 上 AMD GPU 可用的 PyTorch ROCm 类型列表, 首项为自动检测时的首选类型
 
 - rocm10 / rocm7: AMD TheRock 多架构 wheel
 - rocm7.2: PyTorch 官方 ROCm wheel
+- rocm10.1 / rocm10.2: PyTorch 官方 ROCm wheel (2.16.0 起)
 """
 
 
@@ -581,6 +582,8 @@ def auto_detect_available_pytorch_type(
         return "cpu"
 
     if nvidia_gpu_available:
+        if CommonVersionComparison(cuda_support_ver) >= CommonVersionComparison("13.5"):
+            return "cu135"
         if CommonVersionComparison(cuda_support_ver) >= CommonVersionComparison("13.4"):
             return "cu134"
         if CommonVersionComparison(cuda_support_ver) >= CommonVersionComparison("13.2"):

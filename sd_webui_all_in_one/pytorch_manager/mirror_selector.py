@@ -136,6 +136,7 @@ def get_pytorch_mirror_type_cuda(
     # cu130: 2.9.0 ~ 2.11.0
     # cu132: 2.12.0 ~
     # cu134: 2.15.0 ~
+    # cu135: 2.16.0 ~
     cuda_comp_cap = get_cuda_comp_cap()
     cuda_support_ver = get_cuda_version()
 
@@ -201,8 +202,15 @@ def get_pytorch_mirror_type_cuda(
             if cuda_support_version >= CommonVersionComparison("126"):
                 return "cu126"
         return "cu132"
-    if CommonVersionComparison("2.15.0") <= torch_version:
-        # 2.15.0 <= torch: default cu132
+    if CommonVersionComparison("2.15.0") <= torch_version < CommonVersionComparison("2.16.0"):
+        # 2.15.0 <= torch < 2.16.0: default cu132
+        if cuda_support_version >= CommonVersionComparison("134"):
+            return "cu134"
+        return "cu132"
+    if CommonVersionComparison("2.16.0") <= torch_version:
+        # 2.16.0 <= torch: default cu132
+        if cuda_support_version >= CommonVersionComparison("135"):
+            return "cu135"
         if cuda_support_version >= CommonVersionComparison("134"):
             return "cu134"
         return "cu132"
@@ -250,11 +258,14 @@ def get_pytorch_mirror_type_rocm(
     if CommonVersionComparison("2.12.0") <= torch_version < CommonVersionComparison("2.15.0"):
         # 2.12.0 <= torch < 2.15.0
         return "rocm7.2"
-    if CommonVersionComparison("2.15.0") <= torch_version:
-        # 2.15.0 <= torch
+    if CommonVersionComparison("2.15.0") <= torch_version < CommonVersionComparison("2.16.0"):
+        # 2.15.0 <= torch < 2.16.0
         return "rocm7.14"
+    if CommonVersionComparison("2.16.0") <= torch_version:
+        # 2.16.0 <= torch
+        return "rocm10.2"
 
-    return "rocm7.14"
+    return "rocm10.2"
 
 
 def get_pytorch_mirror_type_ipex(
