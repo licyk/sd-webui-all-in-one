@@ -49,6 +49,7 @@ from sd_webui_all_in_one.pytorch_manager import (
     PYTORCH_DEVICE_CATEGORY_LIST,
     PyTorchDeviceType,
     PyTorchDeviceTypeCategory,
+    PyTorchVersionInfo,
 )
 from sd_webui_all_in_one.pytorch_manager.rocm_policy import is_multi_arch_rocm_dtype
 from sd_webui_all_in_one.base_manager.launch_arguments import (
@@ -95,10 +96,10 @@ def _invokeai_help_command(
     )
 
 
-def get_pytorch_mirror_type_for_ivnokeai(
+def resolve_pytorch_install_target_for_ivnokeai(
     device_type: PyTorchDeviceTypeCategory,
-) -> PyTorchDeviceType:
-    """获取 InvokeAI 安装 PyTorch 所需的 PyTorch 镜像源类型
+) -> tuple[PyTorchDeviceType, PyTorchVersionInfo | None]:
+    """获取 InvokeAI 安装 PyTorch 所需的 PyTorch 镜像源类型和选中的版本表条目
 
     优先根据 PyTorch 版本表 (PYTORCH_DOWNLOAD_DICT) 进行判断: 在当前设备支持的版本组合中,
     选择 torch 版本满足 InvokeAI 依赖约束的最佳组合 (优先自动检测到的设备类型, 其次更新的 torch 版本),
@@ -109,8 +110,8 @@ def get_pytorch_mirror_type_for_ivnokeai(
             显卡设备类型
 
     Returns:
-        PyTorchDeviceType:
-            PyTorch 镜像源类型
+        tuple[PyTorchDeviceType, PyTorchVersionInfo | None]:
+            PyTorch 镜像源类型和选中的版本表条目; 回退推断或版本表无匹配条目时条目为 None
     """
     from sd_webui_all_in_one.base_manager.invokeai_base.lifecycle import (
         get_invokeai_require_torch_version,
@@ -126,16 +127,33 @@ def get_pytorch_mirror_type_for_ivnokeai(
         )
         if pytorch_info is not None:
             logger.debug("根据 PyTorch 版本表选择 InvokeAI 使用的 PyTorch 版本组合: %s", pytorch_info["name"])
-            return pytorch_info["dtype"]
+            return pytorch_info["dtype"], pytorch_info
 
     if device_type == "rocm":
         detected_dtype = auto_detect_available_pytorch_type()
         if is_multi_arch_rocm_dtype(detected_dtype):
             logger.debug("回退选择自动检测到的 AMD 多架构 PyTorch 镜像源类型: %s", detected_dtype)
-            return detected_dtype
+            return detected_dtype, None
 
     torch_ver = get_invokeai_require_torch_version()
-    return get_pytorch_mirror_type(torch_ver=torch_ver, device_type=device_type)
+    return get_pytorch_mirror_type(torch_ver=torch_ver, device_type=device_type), None
+
+
+def get_pytorch_mirror_type_for_ivnokeai(
+    device_type: PyTorchDeviceTypeCategory,
+) -> PyTorchDeviceType:
+    """获取 InvokeAI 安装 PyTorch 所需的 PyTorch 镜像源类型
+
+    Args:
+        device_type (PyTorchDeviceTypeCategory):
+            显卡设备类型
+
+    Returns:
+        PyTorchDeviceType:
+            PyTorch 镜像源类型
+    """
+    dtype, _ = resolve_pytorch_install_target_for_ivnokeai(device_type)
+    return dtype
 
 
 def _applicable_requirements(
@@ -283,7 +301,7 @@ def sync_invokeai_component(
     if device_type is None:
         device_type = auto_detect_pytorch_device_category()
 
-    pytorch_mirror_type = get_pytorch_mirror_type_for_ivnokeai(device_type)
+    pytorch_mirror_type, pytorch_info = resolve_pytorch_install_target_for_ivnokeai(device_type)
     _, _, custom_env_pytorch = prepare_pytorch_install_info(
         pytorch_mirror_type=pytorch_mirror_type,
         custom_pytorch_package=f"torch=={torch_ver}",
@@ -291,7 +309,10 @@ def sync_invokeai_component(
     )
 
     # 配置安装 PyTorch 所需的包版本声明 (按 PyTorch 版本表补充所需的 extras, 如 AMD 多架构 wheel 的 device-all)
-    pytorch_package = add_pytorch_package_extras(get_pytorch_for_invokeai(), pytorch_mirror_type)
+    pytorch_package_source = get_pytorch_for_invokeai()
+    if pytorch_info is not None and pytorch_mirror_type.startswith("rocm") and pytorch_info.get("torch_ver"):
+        pytorch_package_source = pytorch_info["torch_ver"] or pytorch_package_source
+    pytorch_package = add_pytorch_package_extras(pytorch_package_source, pytorch_mirror_type)
     xformers_package = get_xformers_for_invokeai()
     upgrade_args = ["--upgrade"] if upgrade else []
     force_reinstall_args = ["--force-reinstall"] if force_reinstall_pytorch else []

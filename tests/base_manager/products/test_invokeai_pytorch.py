@@ -114,6 +114,22 @@ def test_invokeai_mirror_type_uses_pytorch_version_table(monkeypatch):
     assert calls == [{"device_category": "cuda", "torch_specs": [("<", "3.0"), (">=", "2.7.0")], "preferred_dtype": "cu130"}]
 
 
+def test_invokeai_install_target_returns_selected_version_info(monkeypatch):
+    selected = {
+        "name": "Torch 2.15.0 (ROCm 10.2.0)",
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+    }
+    monkeypatch.setattr(lifecycle, "get_invokeai_torch_version_specs", lambda: [("<", "3.0"), (">=", "2.7.0")])
+    monkeypatch.setattr(components, "auto_detect_available_pytorch_type", lambda: "rocm10")
+    monkeypatch.setattr(components, "find_pytorch_info_for_torch_requirement", lambda **_kwargs: selected)
+
+    dtype, info = components.resolve_pytorch_install_target_for_ivnokeai("rocm")
+
+    assert dtype == "rocm10"
+    assert info is selected
+
+
 def test_invokeai_mirror_type_falls_back_when_table_has_no_match(monkeypatch):
     monkeypatch.setattr(lifecycle, "get_invokeai_torch_version_specs", lambda: [(">=", "9.0")])
     monkeypatch.setattr(lifecycle, "get_invokeai_require_torch_version", lambda: "9.0")
@@ -147,7 +163,7 @@ def test_invokeai_rocm_fallback_uses_version_range_without_detected_multi_arch(m
 
 def _patch_sync(monkeypatch, calls, xformers_installed):
     monkeypatch.setattr(lifecycle, "get_invokeai_require_torch_version", lambda: "2.7.0")
-    monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: "cu130")
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("cu130", None))
     monkeypatch.setattr(components, "prepare_pytorch_install_info", lambda **kwargs: (None, None, {"TORCH": kwargs["pytorch_mirror_type"]}))
     monkeypatch.setattr(components, "get_pypi_mirror_config", lambda use_cn_mirror: {"PIP": str(use_cn_mirror)})
     monkeypatch.setattr(components, "get_pytorch_for_invokeai", lambda: "torch<3.0,>=2.7.0 torchvision")
@@ -215,7 +231,7 @@ def test_invokeai_update_forwards_upgrade_to_sync(monkeypatch):
 def test_invokeai_sync_adds_device_all_and_skips_xformers_for_amd_multi_arch(monkeypatch):
     calls = []
     _patch_sync(monkeypatch, calls, xformers_installed=True)
-    monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: "rocm7")
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm7", None))
     monkeypatch.setattr(components, "install_pytorch", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("xformers should not be attempted")))
     monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
 
@@ -231,7 +247,7 @@ def test_invokeai_sync_adds_device_all_and_skips_xformers_for_amd_multi_arch(mon
 def test_invokeai_sync_skips_xformers_without_removing_on_fresh_install(monkeypatch):
     calls = []
     _patch_sync(monkeypatch, calls, xformers_installed=False)
-    monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: "rocm10")
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10", None))
     monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"])))
 
     components.sync_invokeai_component(device_type="rocm", use_pypi_mirror=False, use_uv=True)
@@ -242,12 +258,52 @@ def test_invokeai_sync_skips_xformers_without_removing_on_fresh_install(monkeypa
     ]
 
 
+def test_invokeai_sync_pins_selected_rocm_multi_arch_entry(monkeypatch):
+    calls = []
+    selected = {
+        "name": "Torch 2.15.0 (ROCm 10.2.0)",
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+    }
+    _patch_sync(monkeypatch, calls, xformers_installed=False)
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10", selected))
+    monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
+
+    components.sync_invokeai_component(device_type="rocm", use_pypi_mirror=False, use_uv=True)
+
+    assert calls[0] == (
+        "pytorch_fallback",
+        "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+        {"TORCH": "rocm10"},
+    )
+
+
+def test_invokeai_sync_pins_selected_official_rocm_entry(monkeypatch):
+    calls = []
+    selected = {
+        "name": "Torch 2.16.0 (ROCm 10.1)",
+        "dtype": "rocm10.1",
+        "torch_ver": "torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0",
+    }
+    _patch_sync(monkeypatch, calls, xformers_installed=False)
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10.1", selected))
+    monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
+
+    components.sync_invokeai_component(device_type="rocm", use_pypi_mirror=False, use_uv=True)
+
+    assert calls[0] == (
+        "pytorch_fallback",
+        "torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0",
+        {"TORCH": "rocm10.1"},
+    )
+
+
 @pytest.mark.parametrize("mirror_type", ["cu132", "cu134"])
 @pytest.mark.parametrize("xformers_installed", [False, True])
 def test_invokeai_sync_skips_xformers_for_cuda_types_without_xformers(monkeypatch, mirror_type, xformers_installed):
     calls = []
     _patch_sync(monkeypatch, calls, xformers_installed=xformers_installed)
-    monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: mirror_type)
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: (mirror_type, None))
     monkeypatch.setattr(components, "install_pytorch", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("xformers should not be attempted")))
     monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
 
@@ -278,7 +334,7 @@ def test_invokeai_sync_force_reinstall_passes_force_reinstall_and_removes_stale_
 def test_invokeai_sync_force_reinstall_without_xformers_marks_xformers_stale(monkeypatch):
     calls = []
     _patch_sync(monkeypatch, calls, xformers_installed=True)
-    monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: "cpu")
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("cpu", None))
     monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["force_reinstall"])))
     monkeypatch.setattr(components, "uninstall_stale_pytorch_packages", lambda *packages: calls.append(("stale", packages)))
 
