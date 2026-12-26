@@ -37,7 +37,7 @@ InvokeAI Installer 支持使用命令参数设置安装 InvokeAI 的参数，支
 - `-CorePrefix` `<内核路径前缀>`：设置内核路径前缀。可填写内核目录名、相对路径或绝对路径；绝对路径会在运行时转换为相对于安装器脚本目录的内核路径前缀。未指定时会按预设目录自动识别，未找到时使用 `core`。
 - `-InstallPath` `<安装 InvokeAI 的绝对路径>`：指定 InvokeAI Installer 安装 InvokeAI 的路径，使用绝对路径表示。
     例如：`./invokeai_installer.ps1 -InstallPath "D:\Download"`，这将指定安装到 D:\Download 路径。
-- `-PyTorchMirrorType` `<PyTorch 镜像源类型>`：指定安装 PyTorch 时使用的镜像源类型。可指定的类型包括：`cuda`, `rocm`, `xpu`, `mps`, `cpu`
+- `-PyTorchMirrorType` `<PyTorch 镜像源类型>`：指定安装 PyTorch 时使用的镜像源类型。可指定的类型包括：`cuda`, `rocm`, `xpu`, `mps`, `cpu`。选择 `rocm` 时优先使用 AMD 多架构 wheel 源，安装时自动附加 `device-all` extras（如 `torch[device-all]`）；检测到已安装的 PyTorch 官方 ROCm wheel 且目标公开版本不低于已安装版本时自动迁移到 AMD 多架构源，但不会降级已安装的更高版本
 - `-InstallPythonVersion` `<Python 版本>`：指定要安装的 Python 版本。可选值：`3.10`, `3.11`, `3.12`, `3.13`, `3.14`, `3.15`。未指定时默认使用 `3.12`。
 - `-RestoreFromSnapshot`：启用快照重建模式，根据快照文件重新准备 Python 版本并恢复环境。
 - `-SnapshotPath` `<快照文件>`：指定用于快照重建的环境快照 JSON 文件路径。启用快照重建模式时需要和 `-RestoreFromSnapshot` 同时使用。
