@@ -124,6 +124,27 @@ def test_invokeai_mirror_type_falls_back_when_table_has_no_match(monkeypatch):
     assert components.get_pytorch_mirror_type_for_ivnokeai("cuda") == "cuda-9.0"
 
 
+def test_invokeai_rocm_fallback_prefers_auto_detected_multi_arch(monkeypatch):
+    monkeypatch.setattr(lifecycle, "get_invokeai_torch_version_specs", lambda: [(">=", "9.0")])
+    monkeypatch.setattr(components, "auto_detect_available_pytorch_type", lambda: "rocm10")
+    monkeypatch.setattr(components, "find_pytorch_info_for_torch_requirement", lambda **_kwargs: None)
+    monkeypatch.setattr(components, "get_pytorch_mirror_type", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("should not fall back to version range")))
+
+    assert components.get_pytorch_mirror_type_for_ivnokeai("rocm") == "rocm10"
+
+
+def test_invokeai_rocm_fallback_uses_version_range_without_detected_multi_arch(monkeypatch):
+    calls = []
+    monkeypatch.setattr(lifecycle, "get_invokeai_torch_version_specs", lambda: [(">=", "9.0")])
+    monkeypatch.setattr(lifecycle, "get_invokeai_require_torch_version", lambda: "9.0")
+    monkeypatch.setattr(components, "auto_detect_available_pytorch_type", lambda: "cpu")
+    monkeypatch.setattr(components, "find_pytorch_info_for_torch_requirement", lambda **_kwargs: None)
+    monkeypatch.setattr(components, "get_pytorch_mirror_type", lambda torch_ver, device_type: calls.append((torch_ver, device_type)) or "fallback-dtype")
+
+    assert components.get_pytorch_mirror_type_for_ivnokeai("rocm") == "fallback-dtype"
+    assert calls == [("9.0", "rocm")]
+
+
 def _patch_sync(monkeypatch, calls, xformers_installed):
     monkeypatch.setattr(lifecycle, "get_invokeai_require_torch_version", lambda: "2.7.0")
     monkeypatch.setattr(components, "get_pytorch_mirror_type_for_ivnokeai", lambda _device_type: "cu130")

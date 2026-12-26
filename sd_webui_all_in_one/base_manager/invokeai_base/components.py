@@ -50,6 +50,7 @@ from sd_webui_all_in_one.pytorch_manager import (
     PyTorchDeviceType,
     PyTorchDeviceTypeCategory,
 )
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import is_multi_arch_rocm_dtype
 from sd_webui_all_in_one.base_manager.launch_arguments import (
     HelpCommand,
     LaunchArgumentDiscoveryContext,
@@ -126,6 +127,12 @@ def get_pytorch_mirror_type_for_ivnokeai(
         if pytorch_info is not None:
             logger.debug("根据 PyTorch 版本表选择 InvokeAI 使用的 PyTorch 版本组合: %s", pytorch_info["name"])
             return pytorch_info["dtype"]
+
+    if device_type == "rocm":
+        detected_dtype = auto_detect_available_pytorch_type()
+        if is_multi_arch_rocm_dtype(detected_dtype):
+            logger.debug("回退选择自动检测到的 AMD 多架构 PyTorch 镜像源类型: %s", detected_dtype)
+            return detected_dtype
 
     torch_ver = get_invokeai_require_torch_version()
     return get_pytorch_mirror_type(torch_ver=torch_ver, device_type=device_type)
