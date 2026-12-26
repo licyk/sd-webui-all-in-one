@@ -87,3 +87,15 @@ def test_find_latest_multi_arch_entry_for_rocm_line():
     assert win_entry is not None
     assert win_entry["name"] == "Torch 2.15.0 (ROCm 10.1.0)"
     assert rocm_policy.find_latest_multi_arch_entry_for_rocm_line((10, 9), "linux") is None
+
+
+def test_get_available_official_rocm_pytorch_types_uses_version_table():
+    linux_types = rocm_policy.get_available_official_rocm_pytorch_types("linux")
+    win_types = rocm_policy.get_available_official_rocm_pytorch_types("win32")
+
+    assert "rocm7.14" in linux_types
+    assert "rocm10.0" in linux_types
+    assert "rocm10.1" in linux_types
+    assert "rocm10.2" in linux_types
+    assert "rocm3.7" not in linux_types
+    assert win_types == []

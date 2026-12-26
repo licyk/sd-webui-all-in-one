@@ -27,6 +27,30 @@ ROCM_OFFICIAL_PYTORCH_TYPE_LIST: list[PyTorchDeviceType] = [dtype for dtype in P
 """PyTorch 官方 ROCm wheel 类型列表"""
 
 
+def get_available_official_rocm_pytorch_types(
+    platform_tag: str | None = None,
+) -> list[PyTorchDeviceType]:
+    """获取指定平台上版本表实际存在的 PyTorch 官方 ROCm 类型
+
+    Args:
+        platform_tag (str | None):
+            目标平台标识, 为 None 时使用当前运行平台
+
+    Returns:
+        list[PyTorchDeviceType]:
+            版本表中该平台存在的官方 ROCm 类型列表, 按类型定义顺序排列
+    """
+    platform = sys.platform if platform_tag is None else platform_tag
+    found: set[PyTorchDeviceType] = set()
+    for info in PYTORCH_DOWNLOAD_DICT:
+        if platform not in info.get("platform", []):
+            continue
+        dtype = resolve_pytorch_device_type(info["dtype"])
+        if is_official_rocm_dtype(dtype):
+            found.add(dtype)
+    return [dtype for dtype in ROCM_OFFICIAL_PYTORCH_TYPE_LIST if dtype in found]
+
+
 def get_rocm_version_line(
     value: str,
 ) -> tuple[int, int] | None:

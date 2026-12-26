@@ -156,6 +156,17 @@ def test_available_pytorch_types_include_platform_amd_rocm_types(monkeypatch, pl
     assert all(dtype not in result for dtype in unexpected)
 
 
+def test_available_pytorch_types_include_version_table_official_rocm_types(monkeypatch):
+    monkeypatch.setattr(gpu_detector.sys, "platform", "linux")
+    monkeypatch.setattr(gpu_detector, "get_gpu_list", lambda: [_gpu("AMD Radeon RX 9070 XT", "Advanced Micro Devices")])
+    monkeypatch.setattr(gpu_detector, "get_cuda_version", lambda: 0.0)
+    monkeypatch.setattr(gpu_detector, "get_cuda_comp_cap", lambda: 0.0)
+
+    result = gpu_detector.get_available_pytorch_device_type()
+
+    assert {"rocm7", "rocm10", "rocm7.1", "rocm7.2", "rocm7.14", "rocm10.0", "rocm10.1", "rocm10.2"} <= set(result)
+
+
 def test_available_pytorch_types_skip_amd_rocm_types_on_darwin(monkeypatch):
     monkeypatch.setattr(gpu_detector.sys, "platform", "darwin")
     monkeypatch.setattr(gpu_detector, "get_gpu_list", lambda: [_gpu("AMD Radeon Pro 5500M", "Advanced Micro Devices")])

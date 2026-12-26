@@ -16,7 +16,10 @@ from sd_webui_all_in_one.config import (
 )
 from sd_webui_all_in_one.logger import get_logger
 from sd_webui_all_in_one.package_analyzer import CommonVersionComparison
-from sd_webui_all_in_one.pytorch_manager.rocm_policy import ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST,
+    get_available_official_rocm_pytorch_types,
+)
 from sd_webui_all_in_one.pytorch_manager.types import (
     PYTORCH_DEVICE_LIST,
     PyTorchDeviceType,
@@ -133,12 +136,11 @@ class GPUDeviceInfo(TypedDict, total=False):
     """驱动版本"""
 
 
-ROCM_LINUX_PYTORCH_TYPE_LIST: list[PyTorchDeviceType] = [*ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST, "rocm7.2", "rocm10.1", "rocm10.2"]
+ROCM_LINUX_PYTORCH_TYPE_LIST: list[PyTorchDeviceType] = [*ROCM_MULTI_ARCH_PYTORCH_TYPE_LIST, *get_available_official_rocm_pytorch_types("linux")]
 """Linux 上 AMD GPU 可用的 PyTorch ROCm 类型列表, 首项为自动检测时的首选类型
 
 - rocm10 / rocm7: AMD TheRock 多架构 wheel
-- rocm7.2: PyTorch 官方 ROCm wheel
-- rocm10.1 / rocm10.2: PyTorch 官方 ROCm wheel (2.16.0 起)
+- 其余类型: PyTorch 官方 ROCm wheel, 列表从版本表中实际存在的官方类型派生
 """
 
 
