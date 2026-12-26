@@ -227,6 +227,19 @@ def prepare_pytorch_install_info(
         )
         mirrors[kind] = url
 
+    def _update_official_rocm_extra_index(
+        dtype: PyTorchDeviceType,
+    ) -> None:
+        if not is_official_rocm_dtype(dtype):
+            return
+        try:
+            info = find_latest_pytorch_info(dtype)
+        except ValueError:
+            return
+        extra_index_url = info["extra_index_mirror"]["mirror" if use_cn_mirror else "official"]
+        if extra_index_url:
+            mirrors["extra_index_url"] = extra_index_url
+
     torch_requirement: Requirement | None = None
     mirrors: dict[str, str | list[str] | None] = {
         "index_url": [],
@@ -257,6 +270,7 @@ def prepare_pytorch_install_info(
         _update_mirror(cast(PyTorchDeviceType, device_type))
     elif pytorch_mirror_type is not None:
         _update_mirror(pytorch_mirror_type)
+        _update_official_rocm_extra_index(pytorch_mirror_type)
     elif torch_requirement is not None and torch_requirement.specifier:
         # 声明了 PyTorch 版本
         torch_version, separator, torch_suffix = torch_requirement.specifier.specifiers[0].version.partition("+")
@@ -269,6 +283,7 @@ def prepare_pytorch_install_info(
         if suffix_dtype is not None:
             # 存在可识别的类型声明
             _update_mirror(suffix_dtype)
+            _update_official_rocm_extra_index(suffix_dtype)
         else:
             # 不存在类型声明或类型声明无法识别时
             mirror_device_type: PyTorchDeviceTypeCategory = auto_detect_pytorch_device_category() if device_type is None else cast(PyTorchDeviceTypeCategory, device_type)

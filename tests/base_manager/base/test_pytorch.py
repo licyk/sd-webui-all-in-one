@@ -570,6 +570,35 @@ def test_prepare_pytorch_install_info_custom_rocm_suffix_sources(monkeypatch):
     assert calls == ["rocm10"]
 
 
+def test_prepare_pytorch_install_info_custom_official_rocm_adds_extra_index(monkeypatch):
+    official_info = {
+        "dtype": "rocm10.1",
+        "torch_ver": "torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0",
+        "xformers_ver": None,
+        "index_mirror": {"mirror": ["official-index-mirror"], "official": ["https://download.pytorch.org/whl/rocm10.1"]},
+        "extra_index_mirror": {"mirror": ["official-extra-mirror"], "official": ["https://download.pytorch.org/whl/rocm10.0"]},
+        "find_links": {"mirror": [], "official": []},
+    }
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(base_pytorch, "find_latest_pytorch_info", lambda dtype: official_info)
+    monkeypatch.setattr(base_pytorch, "get_pytorch_mirror", lambda dtype, use_cn_mirror=False: ("https://download.pytorch.org/whl/rocm10.1", "index_url"))
+
+    torch_pkg, _, env = base_pytorch.prepare_pytorch_install_info(
+        custom_pytorch_package="torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0",
+        use_cn_mirror=False,
+    )
+
+    assert torch_pkg == "torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0"
+    assert env["PIP_INDEX_URL"] == "https://download.pytorch.org/whl/rocm10.1"
+    assert env["PIP_EXTRA_INDEX_URL"] == "https://download.pytorch.org/whl/rocm10.0"
+
+    _, _, env_cn = base_pytorch.prepare_pytorch_install_info(
+        custom_pytorch_package="torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.0 torchaudio==2.11.1+rocm10.0",
+        use_cn_mirror=True,
+    )
+    assert env_cn["PIP_EXTRA_INDEX_URL"] == "official-extra-mirror"
+
+
 def test_prepare_pytorch_install_info_rejects_official_rocm_suffix_on_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
 
