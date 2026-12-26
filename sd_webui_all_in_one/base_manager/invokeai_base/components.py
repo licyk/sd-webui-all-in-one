@@ -36,6 +36,7 @@ from sd_webui_all_in_one.pkg_manager import (
 )
 from sd_webui_all_in_one.package_analyzer import (
     Requirement,
+    Version,
     default_environment,
     get_package_version_from_library,
 )
@@ -51,7 +52,11 @@ from sd_webui_all_in_one.pytorch_manager import (
     PyTorchDeviceTypeCategory,
     PyTorchVersionInfo,
 )
-from sd_webui_all_in_one.pytorch_manager.rocm_policy import is_multi_arch_rocm_dtype
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    get_pytorch_entry_torch_version,
+    is_multi_arch_rocm_dtype,
+    is_official_rocm_dtype,
+)
 from sd_webui_all_in_one.base_manager.launch_arguments import (
     HelpCommand,
     LaunchArgumentDiscoveryContext,
@@ -310,11 +315,31 @@ def sync_invokeai_component(
 
     # 配置安装 PyTorch 所需的包版本声明 (按 PyTorch 版本表补充所需的 extras, 如 AMD 多架构 wheel 的 device-all)
     pytorch_package_source = get_pytorch_for_invokeai()
+    auto_migrate_rocm = False
+    skip_selected_pin = False
+    installed_torch_version = get_package_version_from_library("torch")
     if pytorch_info is not None and pytorch_mirror_type.startswith("rocm") and pytorch_info.get("torch_ver"):
+        if (
+            installed_torch_version
+            and "+" in installed_torch_version
+            and is_official_rocm_dtype(installed_torch_version.partition("+")[2].strip().casefold())
+            and is_multi_arch_rocm_dtype(pytorch_mirror_type)
+        ):
+            installed_ver = Version.try_parse(installed_torch_version)
+            target_torch_ver = get_pytorch_entry_torch_version(pytorch_info)
+            if installed_ver is not None and target_torch_ver is not None:
+                if target_torch_ver.without_local() >= installed_ver.without_local():
+                    auto_migrate_rocm = True
+                    logger.info("检测到 PyTorch 官方 ROCm wheel, 将自动迁移到 AMD 多架构 ROCm: %s -> %s", installed_torch_version, pytorch_info["name"])
+                else:
+                    skip_selected_pin = True
+                    logger.info("跳过迁移到较低版本的 AMD 多架构 ROCm 以避免降级: %s -> %s", installed_torch_version, pytorch_info["name"])
+    if pytorch_info is not None and pytorch_mirror_type.startswith("rocm") and pytorch_info.get("torch_ver") and not skip_selected_pin:
         pytorch_package_source = pytorch_info["torch_ver"] or pytorch_package_source
     pytorch_package = add_pytorch_package_extras(pytorch_package_source, pytorch_mirror_type)
     xformers_package = get_xformers_for_invokeai()
-    upgrade_args = ["--upgrade"] if upgrade else []
+    effective_upgrade = upgrade or auto_migrate_rocm
+    upgrade_args = ["--upgrade"] if effective_upgrade else []
     force_reinstall_args = ["--force-reinstall"] if force_reinstall_pytorch else []
     torch_with_xformers = " ".join(pytorch_package.split() + xformers_package.split() + upgrade_args + force_reinstall_args)
     torch_without_xformers = " ".join(pytorch_package.split() + upgrade_args)
@@ -328,7 +353,7 @@ def sync_invokeai_component(
     logger.debug("安装的 xFormers: %s", xformers_package)
 
     def _remove_stale_xformers() -> None:
-        if upgrade and get_package_version_from_library("xformers") is not None:
+        if effective_upgrade and get_package_version_from_library("xformers") is not None:
             # 升级 PyTorch 后旧版 xFormers 与新版 PyTorch 不兼容, 需要卸载
             logger.warning("未安装与新版 PyTorch 匹配的 xFormers, 卸载旧版 xFormers 以避免不兼容")
             run_cmd([Path(sys.executable).as_posix(), "-m", "pip", "uninstall", "xformers", "-y"])

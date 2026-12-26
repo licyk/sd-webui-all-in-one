@@ -298,6 +298,50 @@ def test_invokeai_sync_pins_selected_official_rocm_entry(monkeypatch):
     )
 
 
+def test_invokeai_sync_auto_upgrades_official_rocm_to_multi_arch(monkeypatch):
+    calls = []
+    selected = {
+        "name": "Torch 2.15.0 (ROCm 10.2.0)",
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+    }
+    _patch_sync(monkeypatch, calls, xformers_installed=False)
+    versions = {"invokeai": "6.14.2", "torch": "2.15.0+rocm10.0"}
+    monkeypatch.setattr(components, "get_package_version_from_library", lambda name: versions.get(name))
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10", selected))
+    monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
+
+    components.sync_invokeai_component(device_type="rocm", upgrade=False, use_pypi_mirror=False, use_uv=True)
+
+    assert calls[0] == (
+        "pytorch_fallback",
+        "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0 --upgrade",
+        {"TORCH": "rocm10"},
+    )
+
+
+def test_invokeai_sync_skips_downgrade_from_newer_official_rocm(monkeypatch):
+    calls = []
+    selected = {
+        "name": "Torch 2.15.0 (ROCm 10.2.0)",
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+    }
+    _patch_sync(monkeypatch, calls, xformers_installed=False)
+    versions = {"invokeai": "6.14.2", "torch": "2.16.0+rocm10.1"}
+    monkeypatch.setattr(components, "get_package_version_from_library", lambda name: versions.get(name))
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10", selected))
+    monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"], kwargs["custom_env"])))
+
+    components.sync_invokeai_component(device_type="rocm", upgrade=False, use_pypi_mirror=False, use_uv=True)
+
+    assert calls[0] == (
+        "pytorch_fallback",
+        "torch[device-all]<3.0,>=2.7.0 torchvision[device-all]",
+        {"TORCH": "rocm10"},
+    )
+
+
 @pytest.mark.parametrize("mirror_type", ["cu132", "cu134"])
 @pytest.mark.parametrize("xformers_installed", [False, True])
 def test_invokeai_sync_skips_xformers_for_cuda_types_without_xformers(monkeypatch, mirror_type, xformers_installed):
