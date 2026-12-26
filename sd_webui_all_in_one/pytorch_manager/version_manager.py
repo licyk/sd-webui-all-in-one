@@ -15,6 +15,15 @@ from sd_webui_all_in_one.pytorch_manager.gpu_detector import (
     GPUDeviceInfo,
     get_available_pytorch_device_type,
 )
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    get_pytorch_entry_rocm_version_line,
+    get_pytorch_entry_torch_version,
+    get_rocm_multi_arch_type,
+    get_rocm_version_line,
+    is_multi_arch_rocm_dtype,
+    is_official_rocm_dtype,
+    is_rocm_preferred_source_switch,
+)
 from sd_webui_all_in_one.pytorch_manager.types import (
     PYTORCH_DEVICE_LIST,
     PyTorchVersionInfo,
@@ -201,6 +210,74 @@ def find_latest_pytorch_info(
     return latest_info
 
 
+def _select_rocm_candidate(
+    candidates: list[PyTorchVersionInfo],
+) -> PyTorchVersionInfo:
+    """从 ROCm 候选条目中选择优先版本
+
+    优先选择 AMD 多架构 wheel, 其次按 torch 公开版本和本地构建版本选择最新条目。
+
+    Args:
+        candidates (list[PyTorchVersionInfo]):
+            候选的 PyTorch 版本下载信息列表, 至少包含一项
+
+    Returns:
+        PyTorchVersionInfo:
+            优先级最高的 PyTorch 版本下载信息
+    """
+
+    def _key(info: PyTorchVersionInfo) -> tuple[bool, Version, Version]:
+        version = get_pytorch_entry_torch_version(info) or Version.parse("0")
+        return is_multi_arch_rocm_dtype(info["dtype"]), version.without_local(), version
+
+    return max(candidates, key=_key)
+
+
+def resolve_pytorch_selection(
+    dtype: PyTorchDeviceType,
+    platform_tag: str | None = None,
+    pytorch_list: PyTorchVersionInfoList | None = None,
+) -> PyTorchVersionInfo:
+    """根据用户选择的设备类型解析实际安装的 PyTorch 版本组合
+
+    非 ROCm 类型和 AMD 多架构类型保持精确匹配。PyTorch 官方 ROCm 类型 (如 `rocm10.1`)
+    按 ROCm 主版本与次版本视为版本线选择器, 在精确官方条目与同版本线的 AMD 多架构条目中
+    优先选择 AMD 多架构条目; 没有候选条目时回退到精确官方类型查找。
+
+    Args:
+        dtype (PyTorchDeviceType):
+            PyTorch 设备类型
+        platform_tag (str | None):
+            目标平台标识, 为 None 时使用当前运行平台
+        pytorch_list (PyTorchVersionInfoList | None):
+            已标注设备支持情况的 PyTorch 版本列表, 为 None 时重新导出
+
+    Returns:
+        PyTorchVersionInfo:
+            解析后的 PyTorch 版本下载信息
+
+    Raises:
+        ValueError:
+            PyTorch 类型不存在或当前平台不支持时
+    """
+    resolved_dtype = resolve_pytorch_device_type(dtype)
+    if not is_official_rocm_dtype(resolved_dtype):
+        if resolved_dtype.startswith("rocm") and not is_multi_arch_rocm_dtype(resolved_dtype):
+            mapped_dtype = get_rocm_multi_arch_type(resolved_dtype)
+            if mapped_dtype is not None:
+                return find_latest_pytorch_info(mapped_dtype, pytorch_list=pytorch_list)
+        return find_latest_pytorch_info(resolved_dtype, pytorch_list=pytorch_list)
+
+    entries = export_pytorch_list() if pytorch_list is None else pytorch_list
+    platform = sys.platform if platform_tag is None else platform_tag
+    version_line = get_rocm_version_line(resolved_dtype)
+    supported_entries = [item for item in entries if item.get("supported") and platform in item.get("platform", [])]
+    candidates = [item for item in supported_entries if item["dtype"] == resolved_dtype or (is_multi_arch_rocm_dtype(item["dtype"]) and get_pytorch_entry_rocm_version_line(item) == version_line)]
+    if candidates:
+        return _select_rocm_candidate(candidates)
+    return find_latest_pytorch_info(resolved_dtype, pytorch_list=pytorch_list)
+
+
 def find_pytorch_update_target(
     installed_dtype: PyTorchDeviceType,
     recommended_dtype: PyTorchDeviceType | None = None,
@@ -211,8 +288,11 @@ def find_pytorch_update_target(
     候选的设备类型包括:
     - 已安装的设备类型 (受当前设备支持时)
     - 推荐的设备类型 (通常为自动检测到的设备类型), 仅在与已安装的设备类型属于同一构建系列时加入
+    - 已安装 PyTorch 官方 ROCm wheel 时, 同一 ROCm 主版本的 AMD 多架构类型也会加入候选
 
     在候选的设备类型中选择 torch 版本 (忽略本地版本号) 最新的版本组合, 版本相同时保留已安装的设备类型, 避免无意义的设备类型切换。
+    例外情况是从 PyTorch 官方 ROCm wheel 切换到同一 ROCm 主版本的 AMD 多架构 wheel 时,
+    即使 torch 公开版本相同也优先切换到 AMD 多架构类型。
     例如已安装 `cu130` 且 `cu130` 已停止更新时, 若当前设备推荐 `cu132`, 则返回 `cu132` 中更新的版本组合。
 
     推荐的设备类型应当来自 `auto_detect_available_pytorch_type`, 因为其会检查显卡驱动支持的 CUDA 版本,
@@ -248,7 +328,8 @@ def find_pytorch_update_target(
     if recommended_dtype is not None:
         recommended_dtype = resolve_pytorch_device_type(recommended_dtype)
         lineage = _get_pytorch_variant_lineage(installed_dtype)
-        if recommended_dtype != installed_dtype and lineage is not None and lineage == _get_pytorch_variant_lineage(recommended_dtype):
+        same_lineage = lineage is not None and lineage == _get_pytorch_variant_lineage(recommended_dtype)
+        if recommended_dtype != installed_dtype and (same_lineage or is_rocm_preferred_source_switch(installed_dtype, recommended_dtype)):
             try:
                 candidates.append(find_latest_pytorch_info(recommended_dtype, pytorch_list=pytorch_list))
             except ValueError:
@@ -263,7 +344,11 @@ def find_pytorch_update_target(
 
     target = candidates[0]
     for candidate in candidates[1:]:
-        if _public_version(candidate) > _public_version(target):
+        candidate_public = _public_version(candidate)
+        target_public = _public_version(target)
+        if candidate_public > target_public:
+            target = candidate
+        elif candidate_public == target_public and is_rocm_preferred_source_switch(target["dtype"], candidate["dtype"]):
             target = candidate
 
     return target
@@ -352,10 +437,11 @@ def find_pytorch_info_for_torch_requirement(
 
     候选条目的优先级依次为:
     1. 设备类型为首选类型 (通常为自动检测到的设备类型)
-    2. torch 公开版本更新
-    3. 包含 xFormers
-    4. 设备类型在 PYTORCH_DEVICE_LIST 中的位置更靠后 (如更新的 CUDA 版本)
-    5. 同一设备类型下, torch 本地构建版本更新 (如 rocm10.2.0 优先于 rocm10.1.0)
+    2. ROCm 设备分类下优先选择 AMD 多架构 wheel
+    3. torch 公开版本更新
+    4. 包含 xFormers
+    5. 设备类型在 PYTORCH_DEVICE_LIST 中的位置更靠后 (如更新的 CUDA 版本)
+    6. 同一设备类型下, torch 本地构建版本更新 (如 rocm10.2.0 优先于 rocm10.1.0)
 
     Args:
         device_category (PyTorchDeviceTypeCategory):
@@ -378,6 +464,12 @@ def find_pytorch_info_for_torch_requirement(
         current_preferred = current["dtype"] == preferred_dtype
         if candidate_preferred != current_preferred:
             return candidate_preferred
+
+        if device_category == "rocm":
+            candidate_multi_arch = is_multi_arch_rocm_dtype(candidate["dtype"])
+            current_multi_arch = is_multi_arch_rocm_dtype(current["dtype"])
+            if candidate_multi_arch != current_multi_arch:
+                return candidate_multi_arch
 
         candidate_ver = Version.parse(_extract_torch_version(candidate.get("torch_ver") or ""))
         current_ver = Version.parse(_extract_torch_version(current.get("torch_ver") or ""))

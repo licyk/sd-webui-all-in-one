@@ -20,8 +20,15 @@ from sd_webui_all_in_one.pytorch_manager import (
     find_torch_requirement,
     get_gpu_list,
     normalize_pytorch_version_suffix,
+    resolve_pytorch_selection,
     PyTorchDeviceType,
     PyTorchDeviceTypeCategory,
+)
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    find_latest_multi_arch_entry_for_rocm_line,
+    get_rocm_version_line,
+    is_official_rocm_dtype,
+    is_rocm_preferred_source_switch,
 )
 from sd_webui_all_in_one.env_manager import generate_uv_and_pip_env_mirror_config
 from sd_webui_all_in_one.package_analyzer import (
@@ -110,7 +117,11 @@ def get_pytorch_update_status() -> PyTorchUpdateStatus:
         has_update = True
     elif device_type_changed:
         # 不同设备类型的本地版本号 (如 +cu130 / +cu132) 不可比较, 只比较公共版本号
-        has_update = Version.parse(current_version).without_local() < Version.parse(latest_version).without_local()
+        current_public = Version.parse(current_version).without_local()
+        latest_public = Version.parse(latest_version).without_local()
+        has_update = current_public < latest_public
+        if not has_update and current_public == latest_public and is_rocm_preferred_source_switch(resolved_dtype, latest_dtype):
+            has_update = True
     else:
         has_update = Version.parse(current_version) < Version.parse(latest_version)
 
@@ -222,10 +233,9 @@ def prepare_pytorch_install_info(
     # 配置 PyTorch 软件包列表
     if custom_pytorch_package is None:
         if pytorch_mirror_type is not None:
-            dtype = pytorch_mirror_type
+            pytorch_info = resolve_pytorch_selection(pytorch_mirror_type)
         else:
-            dtype = auto_detect_available_pytorch_type()
-        pytorch_info = find_latest_pytorch_info(dtype)
+            pytorch_info = find_latest_pytorch_info(auto_detect_available_pytorch_type())
         device_type = pytorch_info["dtype"]
         mirrors["index_url"] = pytorch_info["index_mirror"]["mirror"] if use_cn_mirror else pytorch_info["index_mirror"]["official"]
         mirrors["extra_index_url"] = pytorch_info["extra_index_mirror"]["mirror"] if use_cn_mirror else pytorch_info["extra_index_mirror"]["official"]
@@ -239,11 +249,18 @@ def prepare_pytorch_install_info(
         xformers_ver = custom_xformers_package
 
     # 配置 PyTorch 镜像源
-    if pytorch_mirror_type is not None:
+    if custom_pytorch_package is None:
+        _update_mirror(cast(PyTorchDeviceType, device_type))
+    elif pytorch_mirror_type is not None:
         _update_mirror(pytorch_mirror_type)
     elif torch_requirement is not None and torch_requirement.specifier:
         # 声明了 PyTorch 版本
         torch_version, separator, torch_suffix = torch_requirement.specifier.specifiers[0].version.partition("+")
+        if separator and sys.platform == "win32" and is_official_rocm_dtype(torch_suffix.strip().casefold()):
+            rocm_line = get_rocm_version_line(torch_suffix)
+            multi_arch_entry = find_latest_multi_arch_entry_for_rocm_line(rocm_line, sys.platform) if rocm_line is not None else None
+            if multi_arch_entry is not None:
+                raise ValueError(f"Windows 平台不支持 PyTorch 官方 ROCm wheel 后缀 '+{torch_suffix}', 请改用 AMD 多架构 wheel, 例如: {multi_arch_entry.get('torch_ver')}")
         suffix_dtype = normalize_pytorch_version_suffix(torch_suffix) if separator else None
         if suffix_dtype is not None:
             # 存在可识别的类型声明

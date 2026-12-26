@@ -116,8 +116,9 @@ def test_preview_restore_plan_reports_pytorch_upgrade_as_modified(monkeypatch, t
     ("platform_tag", "torch_version", "expected_dtype", "expected_url"),
     [
         ("win32", "2.9.0+rocm9.0", "rocm7", "https://torch.example/rocm7"),
-        ("win32", "2.9.0+rocm6.4", "rocm7", "https://torch.example/rocm7"),
+        ("win32", "2.9.0+rocm6.4", "all", "https://torch.example/all"),
         ("win32", "2.13.0+rocm10.0.0", "rocm10", "https://torch.example/rocm10"),
+        ("win32", "2.16.0+rocm10.1", "rocm10", "https://torch.example/rocm10"),
         ("linux", "2.9.0+rocm6.4", "rocm6.4", "https://torch.example/rocm64"),
         ("linux", "2.9.0+rocm9.0", "rocm7", "https://torch.example/rocm7"),
         ("linux", "2.12.0+rocm7.14.1", "rocm7", "https://torch.example/rocm7"),

@@ -432,3 +432,77 @@ def test_has_pytorch_xformers_support_uses_version_table(monkeypatch):
     assert version_manager.has_pytorch_xformers_support("cu132") is False
     assert version_manager.has_pytorch_xformers_support("rocm7") is False
     assert version_manager.has_pytorch_xformers_support("rocm_win") is False
+
+
+@pytest.mark.parametrize(
+    ("platform", "dtype", "expected_name", "expected_dtype"),
+    [
+        ("linux", "rocm10.1", "Torch 2.15.0 (ROCm 10.1.0)", "rocm10"),
+        ("win32", "rocm10.1", "Torch 2.15.0 (ROCm 10.1.0)", "rocm10"),
+        ("linux", "rocm10", "Torch 2.15.0 (ROCm 10.2.0)", "rocm10"),
+    ],
+)
+def test_resolve_pytorch_selection_prefers_multi_arch(monkeypatch, platform, dtype, expected_name, expected_dtype):
+    monkeypatch.setattr(version_manager.sys, "platform", platform)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm7", "rocm10", "rocm7.2", "rocm10.1", "rocm10.2"])
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+
+    info = version_manager.resolve_pytorch_selection(dtype)
+
+    assert info["name"] == expected_name
+    assert info["dtype"] == expected_dtype
+    assert info["index_mirror"]["official"] == ["https://stable.repo.amd.com/rocm/whl-next"]
+
+
+def test_resolve_pytorch_selection_falls_back_to_official_entry(monkeypatch):
+    data = [
+        _torch_entry("Torch 2.16.0 (ROCm 10.1)", "rocm10.1", "torch==2.16.0+rocm10.1", platform=("linux",)),
+    ]
+    monkeypatch.setattr(version_manager.sys, "platform", "linux")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm10.1"])
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+
+    info = version_manager.resolve_pytorch_selection("rocm10.1")
+
+    assert info["name"] == "Torch 2.16.0 (ROCm 10.1)"
+    assert info["dtype"] == "rocm10.1"
+
+
+def test_find_pytorch_info_for_torch_requirement_prefers_rocm_multi_arch(monkeypatch):
+    data = [
+        _torch_entry("Torch 2.15.0 (ROCm 7.14)", "rocm7.14", "torch==2.15.0+rocm7.14", platform=("linux",)),
+        _torch_entry("Torch 2.13.0 (ROCm 7)", "rocm7", "torch[device-all]==2.13.0+rocm7.14.0", platform=("linux",)),
+    ]
+    monkeypatch.setattr(version_manager.sys, "platform", "linux")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm7", "rocm7.14"])
+
+    multi_arch = version_manager.find_pytorch_info_for_torch_requirement("rocm", [(">=", "2.13.0")], preferred_dtype=None)
+    preferred_official = version_manager.find_pytorch_info_for_torch_requirement("rocm", [(">=", "2.13.0")], preferred_dtype="rocm7.14")
+
+    assert multi_arch is not None
+    assert multi_arch["name"] == "Torch 2.13.0 (ROCm 7)"
+    assert preferred_official is not None
+    assert preferred_official["name"] == "Torch 2.15.0 (ROCm 7.14)"
+
+
+def test_find_pytorch_update_target_switches_rocm_source_without_downgrade(monkeypatch):
+    data = [
+        _torch_entry("Torch 2.15.0 (ROCm 10.0)", "rocm10.0", "torch==2.15.0+rocm10.0", platform=("linux",)),
+        _torch_entry("Torch 2.15.0 (ROCm 10)", "rocm10", "torch[device-all]==2.15.0+rocm10.2.0", platform=("linux",)),
+        _torch_entry("Torch 2.16.0 (ROCm 10.1)", "rocm10.1", "torch==2.16.0+rocm10.1", platform=("linux",)),
+    ]
+    monkeypatch.setattr(version_manager.sys, "platform", "linux")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm10", "rocm10.0", "rocm10.1"])
+
+    switched = version_manager.find_pytorch_update_target("rocm10.0", "rocm10")
+    kept_official = version_manager.find_pytorch_update_target("rocm10.1", "rocm10")
+    installed_only = version_manager.find_pytorch_update_target("rocm10.0")
+
+    assert switched["name"] == "Torch 2.15.0 (ROCm 10)"
+    assert kept_official["name"] == "Torch 2.16.0 (ROCm 10.1)"
+    assert installed_only["name"] == "Torch 2.15.0 (ROCm 10.0)"

@@ -1,6 +1,5 @@
 """镜像选择处理"""
 
-import re
 import sys
 from collections.abc import Iterable
 from typing import cast
@@ -15,6 +14,12 @@ from sd_webui_all_in_one.pytorch_manager.mirror_data import (
     PYTORCH_MIRROR_NJU_DICT,
     PYTORCH_ROCM_MIRROR_DICT,
 )
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    ROCM_MULTI_ARCH_MIN_MAJOR_VERSION_DICT,
+    find_preferred_rocm_dtype_for_torch_version,
+    get_rocm_multi_arch_type,
+    resolve_rocm_source_dtype,
+)
 from sd_webui_all_in_one.pytorch_manager.types import (
     PYTORCH_DEVICE_LIST,
     PyTorchMirrorInfo,
@@ -23,34 +28,6 @@ from sd_webui_all_in_one.pytorch_manager.types import (
     resolve_pytorch_device_type,
 )
 from sd_webui_all_in_one.utils import load_source_directly
-
-
-ROCM_MULTI_ARCH_MIN_MAJOR_VERSION_DICT: dict[PyTorchDeviceType, int] = {
-    "rocm10": 10,
-    "rocm7": 7,
-}
-"""AMD 多架构 wheel 类型对应的最低 ROCm 主版本号, 按主版本号从高到低排列"""
-
-
-def _get_rocm_multi_arch_type(
-    suffix: str,
-) -> PyTorchDeviceType:
-    """根据 ROCm 版本后缀的主版本号获取 AMD 多架构 wheel 类型
-
-    Args:
-        suffix (str):
-            ROCm 版本后缀, 例如 `rocm7.14.1`, `rocm10.0.0`
-
-    Returns:
-        PyTorchDeviceType:
-            AMD 多架构 wheel 类型, 无法解析主版本号时返回 `rocm7`
-    """
-    matched = re.match(r"rocm(\d+)", suffix)
-    major = int(matched.group(1)) if matched else 0
-    for dtype, min_major in ROCM_MULTI_ARCH_MIN_MAJOR_VERSION_DICT.items():
-        if major >= min_major:
-            return dtype
-    return "rocm7"
 
 
 def normalize_pytorch_version_suffix(
@@ -64,6 +41,7 @@ def normalize_pytorch_version_suffix(
     - Windows 平台上的 ROCm 后缀统一视为 AMD 多架构 wheel, 根据 ROCm 主版本号返回 `rocm7` / `rocm10`
     - 其他平台上 PyTorch 官方 ROCm 后缀 (如 `rocm7.2`) 按原样返回, 其余 ROCm 后缀
       (如 AMD 多架构 wheel 的 `rocm7.14.1`, `rocm10.0.0`) 根据 ROCm 主版本号返回 `rocm7` / `rocm10`
+    - 无法对应到任何 AMD 多架构类型 (如低于 ROCm 7 的 `rocm6.4`) 的 ROCm 后缀返回 None
 
     Args:
         suffix (str):
@@ -82,10 +60,10 @@ def normalize_pytorch_version_suffix(
         return resolve_pytorch_device_type(cast(PyTorchDeviceType, normalized_suffix))
     if normalized_suffix.startswith("rocm"):
         if platform_tag.casefold().startswith("win"):
-            return _get_rocm_multi_arch_type(normalized_suffix)
+            return get_rocm_multi_arch_type(normalized_suffix)
         if normalized_suffix in PYTORCH_DEVICE_LIST:
             return cast(PyTorchDeviceType, normalized_suffix)
-        return _get_rocm_multi_arch_type(normalized_suffix)
+        return get_rocm_multi_arch_type(normalized_suffix)
     if normalized_suffix in PYTORCH_DEVICE_LIST:
         return cast(PyTorchDeviceType, normalized_suffix)
     return None
@@ -228,6 +206,10 @@ def get_pytorch_mirror_type_rocm(
     Returns:
         PyTorchDeviceType: ROCm 类型的 PyTorch 镜像源类型
     """
+    preferred_dtype = find_preferred_rocm_dtype_for_torch_version(torch_ver, sys.platform)
+    if preferred_dtype is not None:
+        return preferred_dtype
+
     torch_version = CommonVersionComparison(torch_ver)
     if sys.platform == "win32":
         # 使用 AMD 多架构 wheel 提供的 Windows 版本 PyTorch (2.8.0 <= torch)
@@ -386,6 +368,7 @@ def get_env_pytorch_type() -> PyTorchDeviceTypeCategory:
 def get_pytorch_mirror(
     dtype: PyTorchDeviceType,
     use_cn_mirror: bool = False,
+    platform_tag: str | None = None,
 ) -> PyTorchMirrorInfo:
     """根据 PyTorch 类型获取对应的 PyTorch 镜像源
 
@@ -394,6 +377,8 @@ def get_pytorch_mirror(
             PyTorch 支持的设备类型
         use_cn_mirror (bool):
             是否使用国内镜像源
+        platform_tag (str | None):
+            目标平台标识, 为 None 时使用当前运行平台
 
     Returns:
         PyTorchMirrorInfo:
@@ -404,6 +389,7 @@ def get_pytorch_mirror(
             未找到对应的 PyTorch 镜像源时
     """
     dtype = resolve_pytorch_device_type(dtype)
+    dtype = resolve_rocm_source_dtype(dtype, platform_tag=platform_tag)
     url = PYTORCH_MIRROR_NJU_DICT.get(dtype) if use_cn_mirror else PYTORCH_MIRROR_DICT.get(dtype)
 
     if url is None:

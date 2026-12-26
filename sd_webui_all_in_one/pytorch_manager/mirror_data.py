@@ -139,6 +139,9 @@ PyTorch ROCm (AMD 多架构 wheel) 镜像源字典
 - rocm7: ROCm 7, 提供 PyTorch 2.8.0 ~ 2.13.0
 - rocm10: ROCm 10, 提供 PyTorch 2.11.0 ~ 2.15.0
 
+本字典仅按 canonical 设备类型精确映射 URL; 版本线选择时的 AMD 多架构优先策略由
+`rocm_policy` 与镜像选择器决定, 不要调整本字典与官方源字典的查询优先级。
+
 参考:
 - https://github.com/Comfy-Org/ComfyUI-Standalone-Environments
 - https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html?fam=all

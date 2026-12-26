@@ -528,3 +528,77 @@ def test_install_pytorch_with_fallback_uses_first_custom_extra_index_when_no_ind
     merged_env = install_calls[3]["custom_env"]
     assert merged_env["PIP_INDEX_URL"] == "https://custom-extra-a.example/simple"
     assert merged_env["UV_DEFAULT_INDEX"] == "https://custom-extra-a.example/simple"
+
+
+def test_prepare_pytorch_install_info_uses_resolved_rocm_selector_dtype(monkeypatch):
+    calls = []
+    selected = {
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.1.0 torchvision[device-all]==0.29.2+rocm10.1.0",
+        "xformers_ver": None,
+        "index_mirror": {"mirror": ["selected-mirror"], "official": ["selected-official"]},
+        "extra_index_mirror": {"mirror": ["extra-mirror"], "official": ["extra-official"]},
+        "find_links": {"mirror": [], "official": []},
+    }
+    monkeypatch.setattr(base_pytorch, "resolve_pytorch_selection", lambda dtype: calls.append(("select", dtype)) or selected)
+    monkeypatch.setattr(base_pytorch, "get_pytorch_mirror", lambda dtype, use_cn_mirror=False: calls.append(("mirror", dtype, use_cn_mirror)) or ("resolved-url", "index_url"))
+
+    torch_pkg, xformers_pkg, env = base_pytorch.prepare_pytorch_install_info(pytorch_mirror_type="rocm10.1", use_cn_mirror=False)
+
+    assert torch_pkg == selected["torch_ver"]
+    assert xformers_pkg is None
+    assert calls == [("select", "rocm10.1"), ("mirror", "rocm10", False)]
+    assert env["PIP_INDEX_URL"] == "resolved-url"
+
+
+def test_prepare_pytorch_install_info_custom_rocm_suffix_sources(monkeypatch):
+    calls = []
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(base_pytorch, "get_pytorch_mirror", lambda dtype, use_cn_mirror=False: calls.append(dtype) or (f"{dtype}-url", "index_url"))
+
+    base_pytorch.prepare_pytorch_install_info(
+        custom_pytorch_package="torch==2.16.0+rocm10.1 torchvision==0.29.2+rocm10.1",
+        use_cn_mirror=False,
+    )
+    assert calls == ["rocm10.1"]
+
+    calls.clear()
+    base_pytorch.prepare_pytorch_install_info(
+        custom_pytorch_package="torch[device-all]==2.15.0+rocm10.1.0 torchvision[device-all]==0.29.2+rocm10.1.0",
+        use_cn_mirror=False,
+    )
+    assert calls == ["rocm10"]
+
+
+def test_prepare_pytorch_install_info_rejects_official_rocm_suffix_on_windows(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    with pytest.raises(ValueError, match="Windows 平台不支持") as exc_info:
+        base_pytorch.prepare_pytorch_install_info(
+            custom_pytorch_package="torch==2.15.0+rocm10.1 torchvision==0.29.2+rocm10.1",
+            use_cn_mirror=False,
+        )
+
+    assert "rocm10.1.0" in str(exc_info.value)
+
+
+def test_get_pytorch_update_status_switches_official_rocm_to_multi_arch_same_version(monkeypatch):
+    data = [
+        _torch_entry("Torch 2.15.0 (ROCm 10.0)", "rocm10.0", "torch==2.15.0+rocm10.0", platform=("linux",)),
+        _torch_entry("Torch 2.15.0 (ROCm 10)", "rocm10", "torch[device-all]==2.15.0+rocm10.2.0", platform=("linux",)),
+    ]
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda _gpu_list=None: ["all", "cpu", "rocm10", "rocm10.0"])
+    monkeypatch.setattr(base_pytorch, "get_gpu_list", lambda: [])
+    monkeypatch.setattr(base_pytorch, "auto_detect_available_pytorch_type", lambda _gpu_list=None: "rocm10")
+    monkeypatch.setattr(base_pytorch, "get_package_version_from_library", lambda name: "2.15.0+rocm10.0" if name == "torch" else "")
+
+    status = base_module.get_pytorch_update_status()
+
+    assert status.has_update is True
+    assert status.device_type == "rocm10.0"
+    assert status.latest_device_type == "rocm10"
+    assert status.device_type_changed is True
+    assert status.latest_version == "2.15.0+rocm10.2.0"

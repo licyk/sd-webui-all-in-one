@@ -35,7 +35,8 @@ def test_torch_version_compatibility_helpers(monkeypatch):
     assert check_torch_version_compatibility._is_rocm_version_compatible("rocm6.3", ["rocm7"]) is False
 
     monkeypatch.setattr(sys, "platform", "win32")
-    assert check_torch_version_compatibility._is_rocm_version_compatible("rocm6.3", ["rocm7"]) is True
+    assert check_torch_version_compatibility._is_rocm_version_compatible("rocm6.3", ["rocm7"]) is False
+    assert check_torch_version_compatibility._is_rocm_version_compatible("rocm6.4", ["rocm7"]) is False
     assert check_torch_version_compatibility._is_rocm_version_compatible("rocm10.0.0", ["rocm_win"]) is True
     assert check_torch_version_compatibility._is_rocm_version_compatible("rocm6.3", ["rocm_win"]) is False
     assert check_torch_version_compatibility._is_rocm_version_compatible("rocm10.0.0", ["rocm7"]) is False
