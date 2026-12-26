@@ -505,14 +505,18 @@ def find_pytorch_info_for_torch_requirement(
 
 def get_pytorch_package_extras(
     dtype: PyTorchDeviceType,
+    pytorch_info: PyTorchVersionInfo | None = None,
 ) -> dict[str, list[str]]:
     """从 PyTorch 版本表中获取指定设备类型的 PyTorch 软件包所需的 extras
 
     例如 AMD 多架构 wheel (`rocm7` / `rocm10`) 需要通过 `torch[device-all]` 安装 GPU 设备库。
+    传入 `pytorch_info` 时只读取该条目的 extras, 避免不同版本表条目的 extras 互相混入。
 
     Args:
         dtype (PyTorchDeviceType):
             PyTorch 设备类型
+        pytorch_info (PyTorchVersionInfo | None):
+            指定的 PyTorch 版本表条目, 为 None 时合并该设备类型所有条目的 extras
 
     Returns:
         dict[str, list[str]]:
@@ -520,9 +524,8 @@ def get_pytorch_package_extras(
     """
     dtype = resolve_pytorch_device_type(dtype)
     package_extras: dict[str, list[str]] = {}
-    for info in PYTORCH_DOWNLOAD_DICT:
-        if info["dtype"] != dtype:
-            continue
+    infos = [pytorch_info] if pytorch_info is not None else [info for info in PYTORCH_DOWNLOAD_DICT if info["dtype"] == dtype]
+    for info in infos:
         for package in (info.get("torch_ver") or "").split():
             requirement = Requirement.try_parse(package)
             if requirement is None or not requirement.extras:
@@ -536,6 +539,7 @@ def get_pytorch_package_extras(
 def add_pytorch_package_extras(
     packages: str,
     dtype: PyTorchDeviceType,
+    pytorch_info: PyTorchVersionInfo | None = None,
 ) -> str:
     """根据 PyTorch 版本表为 PyTorch 软件包声明补充该设备类型所需的 extras
 
@@ -544,12 +548,14 @@ def add_pytorch_package_extras(
             以空格分隔的软件包声明, 例如 `torch<3.0,>=2.7.0 torchvision`
         dtype (PyTorchDeviceType):
             PyTorch 设备类型
+        pytorch_info (PyTorchVersionInfo | None):
+            指定的 PyTorch 版本表条目, 为 None 时合并该设备类型所有条目的 extras
 
     Returns:
         str:
             补充 extras 后的软件包声明, 例如 `torch[device-all]<3.0,>=2.7.0 torchvision[device-all]`
     """
-    package_extras = get_pytorch_package_extras(dtype)
+    package_extras = get_pytorch_package_extras(dtype, pytorch_info=pytorch_info)
     if not package_extras:
         return packages
 

@@ -298,6 +298,23 @@ def test_invokeai_sync_pins_selected_official_rocm_entry(monkeypatch):
     )
 
 
+def test_invokeai_sync_passes_selected_entry_to_extras(monkeypatch):
+    calls = []
+    selected = {
+        "name": "Torch 2.15.0 (ROCm 10.2.0)",
+        "dtype": "rocm10",
+        "torch_ver": "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0 torchaudio==2.11.1+rocm10.2.0",
+    }
+    _patch_sync(monkeypatch, calls, xformers_installed=False)
+    monkeypatch.setattr(components, "resolve_pytorch_install_target_for_ivnokeai", lambda _device_type: ("rocm10", selected))
+    monkeypatch.setattr(components, "add_pytorch_package_extras", lambda packages, dtype, pytorch_info=None: calls.append((packages, dtype, pytorch_info)) or packages)
+    monkeypatch.setattr(components, "install_pytorch_with_fallback", lambda **kwargs: calls.append(("pytorch_fallback", kwargs["torch_package"])))
+
+    components.sync_invokeai_component(device_type="rocm", use_pypi_mirror=False, use_uv=True)
+
+    assert calls[0] == (selected["torch_ver"], "rocm10", selected)
+
+
 def test_invokeai_sync_auto_upgrades_official_rocm_to_multi_arch(monkeypatch):
     calls = []
     selected = {

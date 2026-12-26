@@ -416,6 +416,17 @@ def test_pytorch_package_extras_come_from_version_table(monkeypatch):
     assert version_manager.add_pytorch_package_extras("torch<3.0,>=2.7.0 torchvision", "cu130") == "torch<3.0,>=2.7.0 torchvision"
 
 
+def test_pytorch_package_extras_can_read_selected_entry_only(monkeypatch):
+    with_extras = _torch_entry("With extras", "rocm10", "torch[device-all]==2.15.0+rocm10.2.0 torchvision[device-all]==0.29.2+rocm10.2.0")
+    without_extras = _torch_entry("Without extras", "rocm10", "torch==2.14.0+rocm10.1.0")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", [with_extras, without_extras])
+
+    assert version_manager.get_pytorch_package_extras("rocm10") == {"torch": ["device-all"], "torchvision": ["device-all"]}
+    assert version_manager.get_pytorch_package_extras("rocm10", pytorch_info=without_extras) == {}
+    assert version_manager.add_pytorch_package_extras("torch<3.0,>=2.7.0 torchvision", "rocm10", pytorch_info=without_extras) == "torch<3.0,>=2.7.0 torchvision"
+    assert version_manager.add_pytorch_package_extras("torch<3.0,>=2.7.0 torchvision", "rocm10", pytorch_info=with_extras) == "torch[device-all]<3.0,>=2.7.0 torchvision[device-all]"
+
+
 def test_real_version_table_declares_device_all_for_amd_multi_arch_types():
     for dtype in ("rocm7", "rocm10", "rocm_win", "rocm_linux"):
         assert version_manager.add_pytorch_package_extras("torch<3.0,>=2.7.0 torchvision", dtype) == "torch[device-all]<3.0,>=2.7.0 torchvision[device-all]"

@@ -336,7 +336,7 @@ def sync_invokeai_component(
                     logger.info("跳过迁移到较低版本的 AMD 多架构 ROCm 以避免降级: %s -> %s", installed_torch_version, pytorch_info["name"])
     if pytorch_info is not None and pytorch_mirror_type.startswith("rocm") and pytorch_info.get("torch_ver") and not skip_selected_pin:
         pytorch_package_source = pytorch_info["torch_ver"] or pytorch_package_source
-    pytorch_package = add_pytorch_package_extras(pytorch_package_source, pytorch_mirror_type)
+    pytorch_package = add_pytorch_package_extras(pytorch_package_source, pytorch_mirror_type, pytorch_info=pytorch_info)
     xformers_package = get_xformers_for_invokeai()
     effective_upgrade = upgrade or auto_migrate_rocm
     upgrade_args = ["--upgrade"] if effective_upgrade else []
