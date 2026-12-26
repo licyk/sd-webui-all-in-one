@@ -6,6 +6,11 @@ from sd_webui_all_in_one.pytorch_manager import (
     PYTORCH_DEVICE_TYPE_ALIAS_DICT,
     normalize_pytorch_version_suffix,
 )
+from sd_webui_all_in_one.pytorch_manager.rocm_policy import (
+    get_rocm_version_line,
+    is_multi_arch_rocm_dtype,
+    is_official_rocm_dtype,
+)
 
 
 def _is_rocm_version_compatible(
@@ -21,6 +26,7 @@ def _is_rocm_version_compatible(
     同时支持平台专用类型匹配，例如：
     - Windows 上的 ROCm 类型根据 ROCm 主版本号匹配 "rocm7" / "rocm10"
     - Linux 上 AMD 多架构 wheel 类型 (如 "rocm7.14.1", "rocm10.0.0") 根据 ROCm 主版本号匹配 "rocm7" / "rocm10"
+    - Linux 上 PyTorch 官方 ROCm 类型与同主版本的 AMD 多架构类型互相兼容 (如 "rocm10.1" 兼容 "rocm10")
     - 旧版类型名称 "rocm_win" / "rocm_linux" 等价于 "rocm10"
 
     Args:
@@ -46,7 +52,19 @@ def _is_rocm_version_compatible(
             if torch_parts[0] == available_parts[0] and torch_parts[1] == available_parts[1]:
                 return True
 
-    return normalize_pytorch_version_suffix(torch_type) in {PYTORCH_DEVICE_TYPE_ALIAS_DICT.get(x, x) for x in available_types}
+    normalized_types = {PYTORCH_DEVICE_TYPE_ALIAS_DICT.get(x, x) for x in available_types}
+    normalized_torch_type = normalize_pytorch_version_suffix(torch_type)
+    if normalized_torch_type in normalized_types:
+        return True
+    if normalized_torch_type is not None and is_official_rocm_dtype(normalized_torch_type):
+        torch_line = get_rocm_version_line(normalized_torch_type)
+        for available_type in normalized_types:
+            if not is_multi_arch_rocm_dtype(available_type):
+                continue
+            available_line = get_rocm_version_line(available_type)
+            if torch_line is not None and available_line is not None and torch_line[0] == available_line[0]:
+                return True
+    return False
 
 
 def _is_ipex_version(
