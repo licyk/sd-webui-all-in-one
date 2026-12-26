@@ -271,11 +271,21 @@ def resolve_pytorch_selection(
     entries = export_pytorch_list() if pytorch_list is None else pytorch_list
     platform = sys.platform if platform_tag is None else platform_tag
     version_line = get_rocm_version_line(resolved_dtype)
-    supported_entries = [item for item in entries if item.get("supported") and platform in item.get("platform", [])]
+    if pytorch_list is None and platform_tag is None:
+        # export_pytorch_list 已按当前平台和可用设备标记 supported, 无需重复检查 platform
+        supported_entries = [item for item in entries if item.get("supported")]
+    else:
+        supported_entries = [item for item in entries if item.get("supported") and platform in item.get("platform", [])]
     candidates = [item for item in supported_entries if item["dtype"] == resolved_dtype or (is_multi_arch_rocm_dtype(item["dtype"]) and get_pytorch_entry_rocm_version_line(item) == version_line)]
     if candidates:
         return _select_rocm_candidate(candidates)
-    return find_latest_pytorch_info(resolved_dtype, pytorch_list=pytorch_list)
+    try:
+        return find_latest_pytorch_info(resolved_dtype, pytorch_list=pytorch_list)
+    except ValueError as exc:
+        mapped_dtype = get_rocm_multi_arch_type(resolved_dtype)
+        if mapped_dtype is not None and mapped_dtype != resolved_dtype:
+            raise ValueError(f"PyTorch 官方 ROCm 类型 '{resolved_dtype}' 在当前平台不可用或不存在可用的同版本线 AMD 多架构条目, 可改用 '{mapped_dtype}' 或检查当前设备支持的 PyTorch 类型") from exc
+        raise
 
 
 def find_pytorch_update_target(

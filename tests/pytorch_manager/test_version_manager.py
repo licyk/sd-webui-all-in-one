@@ -480,6 +480,19 @@ def test_resolve_pytorch_selection_falls_back_to_official_entry(monkeypatch):
     assert info["dtype"] == "rocm10.1"
 
 
+def test_resolve_pytorch_selection_reports_official_rocm_unavailable(monkeypatch):
+    data = [
+        _torch_entry("Torch 2.16.0 (ROCm 10.1)", "rocm10.1", "torch==2.16.0+rocm10.1", platform=("win32",)),
+    ]
+    monkeypatch.setattr(version_manager.sys, "platform", "win32")
+    monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm10"])
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+
+    with pytest.raises(ValueError, match=r"官方 ROCm 类型 'rocm10\.1'.*'rocm10'"):
+        version_manager.resolve_pytorch_selection("rocm10.1")
+
+
 def test_find_pytorch_info_for_torch_requirement_prefers_rocm_multi_arch(monkeypatch):
     data = [
         _torch_entry("Torch 2.15.0 (ROCm 7.14)", "rocm7.14", "torch==2.15.0+rocm7.14", platform=("linux",)),
