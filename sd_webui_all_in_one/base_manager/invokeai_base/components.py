@@ -44,9 +44,11 @@ from sd_webui_all_in_one.pytorch_manager import (
     add_pytorch_package_extras,
     auto_detect_available_pytorch_type,
     auto_detect_pytorch_device_category,
+    find_latest_pytorch_info,
     find_pytorch_info_for_torch_requirement,
     get_pytorch_mirror_type,
     has_pytorch_xformers_support,
+    normalize_pytorch_version_suffix,
     PYTORCH_DEVICE_CATEGORY_LIST,
     PyTorchDeviceType,
     PyTorchDeviceTypeCategory,
@@ -307,11 +309,6 @@ def sync_invokeai_component(
         device_type = auto_detect_pytorch_device_category()
 
     pytorch_mirror_type, pytorch_info = resolve_pytorch_install_target_for_ivnokeai(device_type)
-    _, _, custom_env_pytorch = prepare_pytorch_install_info(
-        pytorch_mirror_type=pytorch_mirror_type,
-        custom_pytorch_package=f"torch=={torch_ver}",
-        use_cn_mirror=use_pypi_mirror,
-    )
 
     # 配置安装 PyTorch 所需的包版本声明 (按 PyTorch 版本表补充所需的 extras, 如 AMD 多架构 wheel 的 device-all)
     pytorch_package_source = get_pytorch_for_invokeai()
@@ -332,8 +329,21 @@ def sync_invokeai_component(
                     auto_migrate_rocm = True
                     logger.info("检测到 PyTorch 官方 ROCm wheel, 将自动迁移到 AMD 多架构 ROCm: %s -> %s", installed_torch_version, pytorch_info["name"])
                 else:
-                    skip_selected_pin = True
-                    logger.info("跳过迁移到较低版本的 AMD 多架构 ROCm 以避免降级: %s -> %s", installed_torch_version, pytorch_info["name"])
+                    installed_suffix = installed_torch_version.partition("+")[2].strip().casefold()
+                    installed_official_dtype = normalize_pytorch_version_suffix(installed_suffix)
+                    official_info = None
+                    if installed_official_dtype is not None and is_official_rocm_dtype(installed_official_dtype):
+                        try:
+                            official_info = find_latest_pytorch_info(installed_official_dtype)
+                        except ValueError:
+                            official_info = None
+                    if official_info is not None and installed_official_dtype is not None:
+                        logger.info("跳过迁移到较低版本的 AMD 多架构 ROCm 以避免降级: %s -> %s, 保持官方 ROCm 源: %s", installed_torch_version, pytorch_info["name"], official_info["name"])
+                        pytorch_mirror_type = installed_official_dtype
+                        pytorch_info = official_info
+                    else:
+                        skip_selected_pin = True
+                        logger.info("跳过迁移到较低版本的 AMD 多架构 ROCm 以避免降级: %s -> %s", installed_torch_version, pytorch_info["name"])
     if pytorch_info is not None and pytorch_mirror_type.startswith("rocm") and pytorch_info.get("torch_ver") and not skip_selected_pin:
         pytorch_package_source = pytorch_info["torch_ver"] or pytorch_package_source
     pytorch_package = add_pytorch_package_extras(pytorch_package_source, pytorch_mirror_type, pytorch_info=pytorch_info)
@@ -343,6 +353,12 @@ def sync_invokeai_component(
     force_reinstall_args = ["--force-reinstall"] if force_reinstall_pytorch else []
     torch_with_xformers = " ".join(pytorch_package.split() + xformers_package.split() + upgrade_args + force_reinstall_args)
     torch_without_xformers = " ".join(pytorch_package.split() + upgrade_args)
+
+    _, _, custom_env_pytorch = prepare_pytorch_install_info(
+        pytorch_mirror_type=pytorch_mirror_type,
+        custom_pytorch_package=f"torch=={torch_ver}",
+        use_cn_mirror=use_pypi_mirror,
+    )
 
     # 准备安装依赖的 PyPI 镜像源
     custom_env = get_pypi_mirror_config(use_pypi_mirror)
