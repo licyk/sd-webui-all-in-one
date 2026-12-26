@@ -19,7 +19,7 @@ def test_pytorch_mirror_type_boundaries(monkeypatch):
     assert mirror_selector.get_pytorch_mirror_type_rocm("2.12.0") == "rocm10"
     monkeypatch.setattr(mirror_selector.sys, "platform", "win32")
     assert mirror_selector.get_pytorch_mirror_type_rocm("2.4.0") == "all"
-    assert mirror_selector.get_pytorch_mirror_type_rocm("2.8.0") == "rocm7"
+    assert mirror_selector.get_pytorch_mirror_type_rocm("2.8.0") == "rocm10"
     assert mirror_selector.get_pytorch_mirror_type_rocm("2.12.0") == "rocm10"
     assert mirror_selector.get_pytorch_mirror_type_ipex("2.0.0") == "ipex_legacy_arc"
     assert mirror_selector.get_pytorch_mirror_type_cpu("2.9.0") == "cpu"
@@ -171,16 +171,25 @@ def test_cuda_mirror_type_version_capability_matrix(monkeypatch, torch_ver, cuda
         ("2.16.0", "linux", "rocm10.2"),
         ("2.3.9", "win32", "all"),
         ("2.7.1", "win32", "all"),
-        ("2.8.0", "win32", "rocm7"),
+        ("2.8.0", "win32", "rocm10"),
         ("2.11.0", "win32", "rocm10"),
         ("2.12.0", "win32", "rocm10"),
         ("2.15.0", "win32", "rocm10"),
+        ("2.16.0", "win32", "rocm10"),
     ],
 )
 def test_rocm_mirror_type_platform_and_version_boundaries(monkeypatch, torch_ver, platform, expected):
     monkeypatch.setattr(mirror_selector.sys, "platform", platform)
 
     assert mirror_selector.get_pytorch_mirror_type_rocm(torch_ver) == expected
+
+
+def test_rocm_mirror_type_windows_fallback_uses_platform_multi_arch(monkeypatch):
+    monkeypatch.setattr(mirror_selector.sys, "platform", "win32")
+    monkeypatch.setattr(mirror_selector, "find_preferred_rocm_dtype_for_torch_version", lambda *_args: None)
+    monkeypatch.setattr(mirror_selector, "get_amd_rocm_pytorch_type", lambda: "rocm7")
+
+    assert mirror_selector.get_pytorch_mirror_type_rocm("2.16.0") == "rocm7"
 
 
 @pytest.mark.parametrize(

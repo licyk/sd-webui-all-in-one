@@ -6,6 +6,7 @@ from typing import cast
 
 from sd_webui_all_in_one.package_analyzer import CommonVersionComparison
 from sd_webui_all_in_one.pytorch_manager.gpu_detector import (
+    get_amd_rocm_pytorch_type,
     get_cuda_comp_cap,
     get_cuda_version,
 )
@@ -215,7 +216,7 @@ def get_pytorch_mirror_type_rocm(
         # 使用 AMD 多架构 wheel 提供的 Windows 版本 PyTorch (2.8.0 <= torch)
         if torch_version < CommonVersionComparison("2.8.0"):
             return "all"
-        return "rocm7"
+        return get_amd_rocm_pytorch_type() or "rocm10"
     if torch_version < CommonVersionComparison("2.4.0"):
         # torch < 2.4.0
         return "all"
