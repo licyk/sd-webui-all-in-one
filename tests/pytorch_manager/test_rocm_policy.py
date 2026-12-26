@@ -53,7 +53,7 @@ def test_resolve_rocm_source_dtype_by_platform():
     [
         ("rocm10.1", "rocm10", True),
         ("rocm7.2", "rocm7", True),
-        ("rocm7.2", "rocm10", False),
+        ("rocm7.2", "rocm10", True),
         ("rocm10", "rocm10", False),
         ("rocm10.1", "rocm10.2", False),
         ("cu130", "cu132", False),

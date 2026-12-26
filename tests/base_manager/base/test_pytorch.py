@@ -224,7 +224,7 @@ AMD_LINUX = ["all", "cpu", "rocm10", "rocm7", "rocm7.2"]
         ("2.15.0+cu132", [*CUDA_132, "cu134"], "cu134", False, "2.15.0+cu132", "cu132"),
         # 推荐类型属于其他设备分类时 (如显卡检测失败) 不跨类型迁移
         ("2.14.1+cu130", CUDA_132, "cpu", False, "2.14.1+cu130", "cu130"),
-        # PyTorch 官方 ROCm wheel 不迁移到 AMD 多架构 wheel
+        # 推荐的多架构 wheel 公开版本更低时不降级到旧版
         ("2.14.1+rocm7.2", AMD_LINUX, "rocm10", False, "2.14.1+rocm7.2", "rocm7.2"),
         # AMD 多架构 wheel 内部可以迁移
         ("2.13.0+rocm7.14.0", AMD_LINUX, "rocm10", True, "2.14.0+rocm10.1.0", "rocm10"),

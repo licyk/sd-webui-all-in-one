@@ -506,3 +506,20 @@ def test_find_pytorch_update_target_switches_rocm_source_without_downgrade(monke
     assert switched["name"] == "Torch 2.15.0 (ROCm 10)"
     assert kept_official["name"] == "Torch 2.16.0 (ROCm 10.1)"
     assert installed_only["name"] == "Torch 2.15.0 (ROCm 10.0)"
+
+
+def test_find_pytorch_update_target_switches_cross_major_official_rocm(monkeypatch):
+    monkeypatch.setattr(version_manager.sys, "platform", "linux")
+    monkeypatch.setattr(version_manager, "SD_WEBUI_ALL_IN_ONE_SKIP_TORCH_DEVICE_COMPATIBILITY", False)
+    monkeypatch.setattr(version_manager, "get_available_pytorch_device_type", lambda: ["all", "cpu", "rocm10", "rocm7.2"])
+
+    def find_target(official_torch_ver):
+        data = [
+            _torch_entry(f"Torch {official_torch_ver} (ROCm 7.2)", "rocm7.2", f"torch=={official_torch_ver}+rocm7.2", platform=("linux",)),
+            _torch_entry("Torch 2.15.0 (ROCm 10)", "rocm10", "torch[device-all]==2.15.0+rocm10.2.0", platform=("linux",)),
+        ]
+        monkeypatch.setattr(version_manager, "PYTORCH_DOWNLOAD_DICT", data)
+        return version_manager.find_pytorch_update_target("rocm7.2", "rocm10")
+
+    assert find_target("2.15.0")["name"] == "Torch 2.15.0 (ROCm 10)"
+    assert find_target("2.16.0")["name"] == "Torch 2.16.0 (ROCm 7.2)"

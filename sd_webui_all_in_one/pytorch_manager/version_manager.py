@@ -288,10 +288,10 @@ def find_pytorch_update_target(
     候选的设备类型包括:
     - 已安装的设备类型 (受当前设备支持时)
     - 推荐的设备类型 (通常为自动检测到的设备类型), 仅在与已安装的设备类型属于同一构建系列时加入
-    - 已安装 PyTorch 官方 ROCm wheel 时, 同一 ROCm 主版本的 AMD 多架构类型也会加入候选
+    - 已安装 PyTorch 官方 ROCm wheel 时, 推荐的 AMD 多架构类型也会加入候选
 
     在候选的设备类型中选择 torch 版本 (忽略本地版本号) 最新的版本组合, 版本相同时保留已安装的设备类型, 避免无意义的设备类型切换。
-    例外情况是从 PyTorch 官方 ROCm wheel 切换到同一 ROCm 主版本的 AMD 多架构 wheel 时,
+    例外情况是从 PyTorch 官方 ROCm wheel 切换到 AMD 多架构 wheel 时,
     即使 torch 公开版本相同也优先切换到 AMD 多架构类型。
     例如已安装 `cu130` 且 `cu130` 已停止更新时, 若当前设备推荐 `cu132`, 则返回 `cu132` 中更新的版本组合。
 

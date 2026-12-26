@@ -166,7 +166,7 @@ def is_rocm_preferred_source_switch(
     current_dtype: PyTorchDeviceType,
     target_dtype: PyTorchDeviceType,
 ) -> bool:
-    """判断是否为同主版本下从官方 ROCm 源切换到 AMD 多架构源
+    """判断是否为从官方 ROCm 源切换到 AMD 多架构源
 
     Args:
         current_dtype (PyTorchDeviceType):
@@ -176,15 +176,11 @@ def is_rocm_preferred_source_switch(
 
     Returns:
         bool:
-            属于同主版本的官方 ROCm 到多架构切换时返回 True
+            属于官方 ROCm 到多架构切换时返回 True
     """
     current = resolve_pytorch_device_type(current_dtype)
     target = resolve_pytorch_device_type(target_dtype)
-    if not is_official_rocm_dtype(current) or not is_multi_arch_rocm_dtype(target):
-        return False
-    current_line = get_rocm_version_line(current)
-    target_line = get_rocm_version_line(target)
-    return current_line is not None and target_line is not None and current_line[0] == target_line[0]
+    return is_official_rocm_dtype(current) and is_multi_arch_rocm_dtype(target)
 
 
 def get_pytorch_entry_torch_version(
