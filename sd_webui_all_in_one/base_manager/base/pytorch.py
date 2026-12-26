@@ -212,6 +212,10 @@ def prepare_pytorch_install_info(
     Returns:
         tuple[str | None, str | None, dict[str, str]]:
             PyTorch 软件包版本声明, xFormers 软件包版本声明, 带有 PyPI 镜像源配置的环境变量字典
+
+    Raises:
+        ValueError:
+            PyTorch 类型不存在、当前平台不支持该类型, 或 Windows 平台使用了不可用的 PyTorch 官方 ROCm wheel 后缀时
     """
 
     def _update_mirror(
