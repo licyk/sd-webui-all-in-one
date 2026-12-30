@@ -230,3 +230,31 @@ def test_check_package_update_reports_a_package_without_a_release(monkeypatch):
     assert status.has_update is False
     assert status.error == "未获取到 PyPI 正式发布版本"
     assert status.latest_prerelease == "1.0.0rc1"
+
+
+def test_install_catalog_uses_all_files_and_the_target_python(monkeypatch):
+    _stub_pypi_payload(monkeypatch)
+    monkeypatch.setattr(version_indexes, "get_package_version_from_library", lambda _: "6.8.1")
+    assert not any(row.is_current for row in version_manager.fetch_pypi_versions("invokeai", detect_current=False))
+    wheel = {"packagetype": "bdist_wheel", "requires_python": ">=3.13"}
+    source = {"packagetype": "sdist", "requires_python": ">=3.10,<3.13"}
+    rows = version_manager.parse_pypi_versions(
+        {
+            "releases": {
+                "1": [],
+                "2": [wheel],
+                "3": [dict(source, yanked=True)],
+                "4rc1": [wheel, source],
+                "4": [dict(source, requires_python="broken")],
+            }
+        },
+        python_version="3.12",
+    )
+    assert [(row.version, row.unavailable_reason) for row in rows] == [
+        ("4", "invalid-requires-python"),
+        ("4rc1", None),
+        ("3", "yanked"),
+        ("2", "python"),
+        ("1", "no-files"),
+    ]
+    assert [row.version for row in rows if row.selectable and row.is_prerelease] == ["4rc1"]

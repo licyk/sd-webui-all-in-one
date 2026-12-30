@@ -321,3 +321,24 @@ def test_missing_annotations_are_rejected():
 
     with pytest.raises(TypeError, match="must have a type annotation"):
         create_api_server(port=0, methods={"demo.untyped": untyped}, include_default_methods=False)
+
+
+def test_install_versions_over_api(tmp_path):
+    import json
+
+    source = tmp_path / "json"
+    source.write_text(json.dumps({"releases": {"1.2": [{"packagetype": "sdist", "requires_python": ">=3.13"}]}}), encoding="utf-8")
+    server, thread, base_url = start_server(methods=get_default_methods())
+    try:
+        status, payload = api_request(
+            f"{base_url}/api/v2/call",
+            method="POST",
+            data={"method": "package.versions", "params": {"index_url": source.as_uri(), "package_name": "demo", "python_version": "3.12", "detect_current": False}},
+        )
+        assert status == 200, payload
+        row = payload["result"][0]
+        assert row["selectable"] is False
+        assert row["unavailable_reason"] == "python"
+        assert not row["is_current"]
+    finally:
+        stop_server(server, thread)

@@ -13,7 +13,7 @@ from typing import (
 from sd_webui_all_in_one.base_manager.base import (
     get_repo_name_from_url,
 )
-from sd_webui_all_in_one.package_analyzer import CommonVersionComparison, Version, get_package_version_from_library
+from sd_webui_all_in_one.package_analyzer import CommonVersionComparison, InvalidSpecifier, SpecifierSet, Version, get_package_version_from_library
 
 from sd_webui_all_in_one.config import LOGGER_COLOR, LOGGER_LEVEL, LOGGER_NAME
 from sd_webui_all_in_one.logger import get_logger
@@ -276,6 +276,8 @@ def fetch_pypi_versions(
     current_version: str | None = None,
     index_url: str = "https://pypi.org/pypi",
     timeout: int | None = 20,
+    python_version: str | None = None,
+    detect_current: bool = True,
 ) -> list[PackageVersionInfo]:
     """
     从 PyPI JSON API 获取软件包版本列表
@@ -296,7 +298,7 @@ def fetch_pypi_versions(
             调用方据此区分发布通道, 无需自行解析版本号字符串.
     """
     # 未显式传入当前版本时按运行环境解析, 否则调用方无法得到 is_current 标记。
-    if current_version is None:
+    if detect_current and current_version is None:
         current_version = get_package_version_from_library(package_name)
     logger.debug("获取软件包版本列表: %s, 当前版本: %s", package_name, current_version)
     base_url = index_url.rstrip("/")
@@ -315,18 +317,51 @@ def fetch_pypi_versions(
     with urllib.request.urlopen(req, timeout=timeout) as response:
         payload = json.loads(response.read().decode("utf-8"))
 
+    return parse_pypi_versions(payload, python_version=python_version, current_version=current_version)
+
+
+def _unavailable_reason(files: Any, python_version: Version | None) -> str | None:
+    candidates = [item for item in files if isinstance(item, dict) and item.get("packagetype") in {"sdist", "bdist_wheel"}] if isinstance(files, list) else []
+    if not candidates:
+        return "no-files"
+    active = [item for item in candidates if not item.get("yanked")]
+    if not active:
+        return "yanked"
+    if python_version is None:
+        return None
+    reason = "python"
+    for item in active:
+        spec = item.get("requires_python")
+        if not spec:
+            return None
+        try:
+            if isinstance(spec, str) and SpecifierSet.parse(spec).contains(python_version):
+                return None
+            if not isinstance(spec, str):
+                reason = "invalid-requires-python"
+        except InvalidSpecifier:
+            reason = "invalid-requires-python"
+    return reason
+
+
+def parse_pypi_versions(
+    payload: dict[str, Any],
+    python_version: str | None = None,
+    current_version: str | None = None,
+) -> list[PackageVersionInfo]:
+    """解析宿主下载的 PyPI JSON。可选性只检查发行文件和目标 Python，不保证平台兼容。"""
+    if not isinstance(payload, dict) or not isinstance(payload.get("releases"), dict):
+        raise ValueError("Invalid PyPI releases")
+    target = Version.parse(python_version) if python_version else None
     summary = ""
     info = payload.get("info")
     if isinstance(info, dict):
         summary = str(info.get("summary") or "")
 
-    releases = payload.get("releases", {})
-    if not isinstance(releases, dict):
-        logger.warning("PyPI 返回的 releases 字段格式异常, 返回空版本列表: %s", package_name)
-        return []
-
+    releases = payload["releases"]
     versions: list[PackageVersionInfo] = []
     for version, files in releases.items():
+        reason = _unavailable_reason(files, target) if Version.try_parse(str(version)) else "invalid-version"
         upload_time = ""
         if isinstance(files, list) and files:
             first_file = files[0]
@@ -338,11 +373,13 @@ def fetch_pypi_versions(
                 upload_time=upload_time,
                 summary=summary,
                 is_current=version == current_version,
+                selectable=reason is None,
+                unavailable_reason=reason,
                 is_prerelease=_is_prerelease_version(str(version)),
             )
         )
 
-    logger.info("获取软件包版本列表完成: %s, 共 %s 个版本", package_name, len(versions))
+    logger.info("获取软件包版本列表完成, 共 %s 个版本", len(versions))
     return sorted(versions, key=lambda item: _pypi_version_sort_key(item.version), reverse=True)
 
 

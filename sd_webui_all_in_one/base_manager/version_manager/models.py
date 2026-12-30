@@ -192,6 +192,8 @@ class PackageVersionInfo:
     summary: str = ""
     is_current: bool = False
     is_prerelease: bool = False
+    selectable: bool = True
+    unavailable_reason: str | None = None
 
 
 @dataclass(slots=True)
