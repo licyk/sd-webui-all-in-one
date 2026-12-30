@@ -1,5 +1,6 @@
 """日志工具"""
 
+import os
 import sys
 import copy
 import inspect
@@ -82,7 +83,9 @@ def get_logger(
     logger.propagate = False
 
     if not logger.handlers:
-        handler = logging.StreamHandler(sys.stdout)
+        # 扩展后端的标准输出只用于传输协议消息。
+        stream = sys.stderr if os.getenv("SD_WEBUI_ALL_IN_ONE_LOGGER_STREAM") == "stderr" else sys.stdout
+        handler = logging.StreamHandler(stream)
         handler.setFormatter(
             LoggingColoredFormatter(
                 fmt=log_format,
