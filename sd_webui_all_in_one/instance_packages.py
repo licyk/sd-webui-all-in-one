@@ -1,5 +1,6 @@
 """供实例安装脚本组合使用的包操作。所有读写都针对运行脚本的解释器。"""
 
+import os
 import sys
 import runpy
 import argparse
@@ -62,7 +63,13 @@ class InstancePackages:
             args.extend(["--requirement", str(requirements)])
         else:
             args.extend(packages)
-        pip_install(*args, use_uv=self.use_uv, custom_env=get_pypi_mirror_config(self.use_pypi_mirror))
+        env = get_pypi_mirror_config(self.use_pypi_mirror)
+        # A user pip.ini can otherwise reintroduce an extra index after the host disabled it.
+        env["PIP_CONFIG_FILE"] = os.devnull
+        env["UV_NO_CONFIG"] = "1"
+        for key in ("UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "PIP_TARGET", "PIP_PREFIX", "PIP_USER", "UV_TARGET", "UV_PREFIX"):
+            env.pop(key, None)
+        pip_install(*args, use_uv=self.use_uv, custom_env=env, auto_tool_mirror=False)
 
     @staticmethod
     def metadata(name: str) -> PackageMetadata:

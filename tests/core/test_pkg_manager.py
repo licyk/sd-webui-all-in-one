@@ -19,8 +19,8 @@ def test_pip_install_prefers_uv_and_falls_back_to_pip(monkeypatch, tmp_path):
     calls = []
     custom_env = {"KEEP": "1"}
 
-    monkeypatch.setattr(pkg_manager, "check_and_update_pip", lambda custom_env=None: calls.append(("pip-check", custom_env.copy())))
-    monkeypatch.setattr(pkg_manager, "check_and_update_uv", lambda custom_env=None: calls.append(("uv-check", custom_env.copy())))
+    monkeypatch.setattr(pkg_manager, "check_and_update_pip", lambda custom_env=None, **_: calls.append(("pip-check", custom_env.copy())))
+    monkeypatch.setattr(pkg_manager, "check_and_update_uv", lambda custom_env=None, **_: calls.append(("uv-check", custom_env.copy())))
     monkeypatch.setattr(pkg_manager.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
 
     def fake_run_cmd(command, custom_env=None, cwd=None):
@@ -43,8 +43,8 @@ def test_pip_install_uses_uv_module_when_uv_command_missing(monkeypatch, tmp_pat
     calls = []
     custom_env = {"KEEP": "1"}
 
-    monkeypatch.setattr(pkg_manager, "check_and_update_pip", lambda custom_env=None: calls.append(("pip-check", custom_env.copy())))
-    monkeypatch.setattr(pkg_manager, "check_and_update_uv", lambda custom_env=None: calls.append(("uv-check", custom_env.copy())))
+    monkeypatch.setattr(pkg_manager, "check_and_update_pip", lambda custom_env=None, **_: calls.append(("pip-check", custom_env.copy())))
+    monkeypatch.setattr(pkg_manager, "check_and_update_uv", lambda custom_env=None, **_: calls.append(("uv-check", custom_env.copy())))
     monkeypatch.setattr(pkg_manager.shutil, "which", lambda name: None)
     monkeypatch.setattr(pkg_manager, "run_cmd", lambda command, custom_env=None, cwd=None: calls.append(("run", command, custom_env.copy(), cwd)))
 
