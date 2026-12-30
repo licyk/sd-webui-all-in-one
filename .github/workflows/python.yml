@@ -83,7 +83,7 @@ jobs:
       - name: Create virtual environment
         shell: bash
         # 用 setup-python 的解释器建虚拟环境, 它的构建带 tkinter, 而 runner 自带的系统 Python 不带
-        run: uv venv --seed --python "$(command -v python)" .venv
+        run: uv venv --seed --python "$(python -c 'import sys; print(sys.executable)')" .venv
 
       - name: Install dependencies
         shell: bash
