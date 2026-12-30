@@ -1,6 +1,5 @@
 """供实例安装脚本组合使用的包操作。所有读写都针对运行脚本的解释器。"""
 
-import os
 import sys
 import runpy
 import argparse
@@ -9,6 +8,7 @@ from dataclasses import dataclass, replace
 from importlib import metadata
 from pathlib import Path
 
+from sd_webui_all_in_one import instance_pytorch
 from sd_webui_all_in_one.base_manager.base.mirrors import resolve_auto_mirror_settings
 from sd_webui_all_in_one.mirror_manager import get_pypi_mirror_config
 from sd_webui_all_in_one.package_analyzer import Requirement, get_missing_package_metadata_dependencies
@@ -83,12 +83,7 @@ class InstancePackages:
         else:
             args.extend(packages)
         env = get_pypi_mirror_config(self.use_pypi_mirror)
-        # A user pip.ini can otherwise reintroduce an extra index after the host disabled it.
-        env["PIP_CONFIG_FILE"] = os.devnull
-        env["UV_NO_CONFIG"] = "1"
-        for key in ("UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "PIP_TARGET", "PIP_PREFIX", "PIP_USER", "UV_TARGET", "UV_PREFIX"):
-            env.pop(key, None)
-        pip_install(*args, use_uv=self.use_uv, custom_env=env, auto_tool_mirror=False)
+        pip_install(*args, use_uv=self.use_uv, custom_env=env)
 
     def install_pytorch(self, mode, selection=None, *, package=None, extras=(), force=False):
         """按构建或设备类别安装，可选主包约束。
@@ -107,8 +102,6 @@ class InstancePackages:
             ValueError: 设备类别模式下请求强制重装或找不到兼容构建。
             RuntimeError: 安装结果与选定版本不符。
         """
-        from sd_webui_all_in_one import instance_pytorch
-
         if force and mode != "build":
             raise ValueError("Only build mode supports force")
         requirements = instance_pytorch.constraints(package, extras)
@@ -129,8 +122,6 @@ class InstancePackages:
             ValueError: 主包依赖与已安装的 PyTorch 组件冲突。
             RuntimeError: 受保护版本发生变化或依赖未补齐。
         """
-        from sd_webui_all_in_one import instance_pytorch
-
         main = self.metadata(name)
         before = {key: value for key, value in instance_pytorch.inspect().items() if value}
         pending = []

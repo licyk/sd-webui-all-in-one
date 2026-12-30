@@ -30,14 +30,12 @@ logger = get_logger(
 def pip_install(
     *args: Any,
     use_uv: bool = True,
-    auto_tool_mirror: bool = True,
     custom_env: dict[str, str] | None = None,
     cwd: Path | None = None,
 ) -> None:
     """使用 Pip / uv 安装 Python 软件包
 
     Args:
-        auto_tool_mirror: 更新 pip 和 uv 时是否自动选择镜像源。
         *args (Any):
             要安装的 Python 软件包 (可使用 Pip / uv 命令行参数, 如`--upgrade`, `--force-reinstall`)
         use_uv (bool):
@@ -56,12 +54,12 @@ def pip_install(
     else:
         custom_env = custom_env.copy()
 
-    check_and_update_pip(custom_env=custom_env, auto_mirror=auto_tool_mirror)
+    check_and_update_pip(custom_env=custom_env)
 
     if use_uv:
         custom_env["UV_PYTHON"] = Path(sys.executable).as_posix()
         try:
-            check_and_update_uv(custom_env=custom_env, auto_mirror=auto_tool_mirror)
+            check_and_update_uv(custom_env=custom_env)
             if shutil.which("uv"):
                 run_cmd(["uv", "pip", "install", *args], custom_env=custom_env, cwd=cwd)
             else:

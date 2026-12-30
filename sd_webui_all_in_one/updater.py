@@ -30,13 +30,10 @@ logger = get_logger(
 
 def check_and_update_uv(
     custom_env: dict[str, str] | None = None,
-    *,
-    auto_mirror: bool = True,
 ) -> None:
     """检查 uv 版本并尝试更新
 
     Args:
-        auto_mirror: 更新工具时是否自动选择镜像源。
         custom_env (dict[str, str] | None):
             自定义环境变量
 
@@ -57,8 +54,7 @@ def check_and_update_uv(
             logger.info("更新 uv 中")
 
     try:
-        if auto_mirror:
-            custom_env = get_auto_pypi_mirror_config(custom_env)
+        custom_env = get_auto_pypi_mirror_config(custom_env)
         run_cmd(
             [Path(sys.executable).as_posix(), "-m", "pip", "install", "uv", "--upgrade"],
             custom_env=custom_env,
@@ -70,13 +66,10 @@ def check_and_update_uv(
 
 def check_and_update_pip(
     custom_env: dict[str, str] | None = None,
-    *,
-    auto_mirror: bool = True,
 ) -> None:
     """检查 Pip 版本并尝试更新
 
     Args:
-        auto_mirror: 更新工具时是否自动选择镜像源。
         custom_env (dict[str, str] | None):
             自定义环境变量
 
@@ -98,8 +91,7 @@ def check_and_update_pip(
             raise RuntimeError(f"安装 Pip 时发生错误: {e}") from e
 
     try:
-        if auto_mirror:
-            custom_env = get_auto_pypi_mirror_config(custom_env)
+        custom_env = get_auto_pypi_mirror_config(custom_env)
         run_cmd(
             [Path(sys.executable).as_posix(), "-m", "pip", "install", "pip", "--upgrade"],
             custom_env=custom_env,

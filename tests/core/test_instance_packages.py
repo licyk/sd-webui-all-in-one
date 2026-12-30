@@ -15,8 +15,6 @@ def test_uv_setup_failure_preserves_install_options(monkeypatch, tmp_path):
     def unavailable(**_kwargs):
         raise RuntimeError("offline")
 
-    monkeypatch.setenv("UV_INDEX_URL", "https://example.invalid/simple")
-    monkeypatch.setenv("PIP_TARGET", str(tmp_path))
     commands = []
     monkeypatch.setattr(pkg_manager, "check_and_update_pip", lambda **_: None)
     monkeypatch.setattr(pkg_manager, "check_and_update_uv", unavailable)
@@ -25,9 +23,6 @@ def test_uv_setup_failure_preserves_install_options(monkeypatch, tmp_path):
     InstancePackages(True, False).install("demo==1", no_deps=True, upgrade=True, constraints=path)
     [(cmd, env)] = commands
     assert cmd == [Path(sys.executable).as_posix(), "-m", "pip", "install", "--upgrade", "--no-deps", "--constraint", str(path), "demo==1"]
-    assert "UV_INDEX_URL" not in env and "PIP_TARGET" not in env
-    assert env["PIP_CONFIG_FILE"] == os.devnull
-    assert env["UV_NO_CONFIG"] == "1"
     assert env["UV_PYTHON"] == Path(sys.executable).as_posix()
 
 
