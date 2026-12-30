@@ -69,6 +69,11 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
 
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
         with:
@@ -77,7 +82,8 @@ jobs:
 
       - name: Create virtual environment
         shell: bash
-        run: uv venv --seed --python "${{ matrix.python-version }}" .venv
+        # 用 setup-python 的解释器建虚拟环境, 它的构建带 tkinter, 而 runner 自带的系统 Python 不带
+        run: uv venv --seed --python "$(command -v python)" .venv
 
       - name: Install dependencies
         shell: bash
