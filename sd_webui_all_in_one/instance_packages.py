@@ -4,6 +4,7 @@ import os
 import sys
 import runpy
 import argparse
+import tempfile
 from dataclasses import dataclass, replace
 from importlib import metadata
 from pathlib import Path
@@ -75,6 +76,8 @@ class InstancePackages:
         """按构建或设备类别安装，可选主包约束。"""
         from sd_webui_all_in_one import instance_pytorch
 
+        if force and mode != "build":
+            raise ValueError("Only build mode supports force")
         requirements = ()
         if package:
             requirements = tuple(item for item in self.metadata(package).requirements(extras) if item.normalized_name in {"torch", "torchvision", "torchaudio", "xformers"})
@@ -83,6 +86,30 @@ class InstancePackages:
         info = instance_pytorch.resolve(mode, selection, requirements)
         print(f"PyTorch: {info['name']}", flush=True)
         return instance_pytorch.install(info, use_uv=self.use_uv, use_pypi_mirror=self.use_pypi_mirror, force=force)
+
+    def complete(self, name: str, extras: tuple[str, ...] = ()) -> None:
+        """补齐主包所选依赖，并锁住现有的 PyTorch 组合和主包。"""
+        from sd_webui_all_in_one import instance_pytorch
+
+        main = self.metadata(name)
+        before = {key: value for key, value in instance_pytorch.inspect().items() if value}
+        pending = []
+        for item in main.requirements(extras):
+            if item.normalized_name in before:
+                if item.url or not item.specifier.contains(before[item.normalized_name]):
+                    raise ValueError(f"{item} conflicts with installed {before[item.normalized_name]}")
+            else:
+                pending.append(str(item))
+        if pending:
+            with tempfile.TemporaryDirectory() as root:
+                constraints = Path(root) / "constraints.txt"
+                pins = {**before, main.name: main.version}
+                constraints.write_text("".join(f"{key}=={value}\n" for key, value in pins.items()), encoding="utf-8")
+                self.install(*pending, constraints=constraints)
+        actual = instance_pytorch.inspect()
+        if any(actual[key] != value for key, value in before.items()) or self.metadata(name).version != main.version:
+            raise RuntimeError(f"Protected package versions changed during completion of {name}")
+        self.check(f"{name}[{','.join(extras)}]" if extras else name)
 
     @staticmethod
     def metadata(name: str) -> PackageMetadata:

@@ -45,9 +45,13 @@ def test_cli_script_installs_main_then_selected_dependencies(tmp_path):
     target = tmp_path / "target"
     venv.create(target, with_pip=True)
     python = target / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    main = _wheel(tmp_path, "sample_app", 'Provides-Extra: web\nRequires-Dist: sample_core>=1\nRequires-Dist: sample_web; extra == "web"\nRequires-Dist: ignored; python_version < "2"\n')
     core = _wheel(tmp_path, "sample_core")
     web = _wheel(tmp_path, "sample_web")
+    main = _wheel(
+        tmp_path,
+        "sample_app",
+        f'Provides-Extra: web\nRequires-Dist: sample_core @ {core.as_uri()}\nRequires-Dist: sample_web @ {web.as_uri()} ; extra == "web"\nRequires-Dist: ignored; python_version < "2"\n',
+    )
     script = tmp_path / "install.py"
     script.write_text(
         """
@@ -68,8 +72,7 @@ except PackageNotFoundError:
     pass
 else:
     raise AssertionError("no-deps was ignored")
-packages.install(core)
-packages.install(web)
+packages.complete("sample-app", ("web",))
 packages.check("sample-app[web]")
 """,
         encoding="utf-8",
