@@ -160,6 +160,8 @@ SD WebUI All In One 提供本地安装、整合包下载、Hanafubuki 图形管�
 
 >[!Caution]
 >Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
+>![](.github/kaggle_account_suspend.jpg)
+>谁爱用就用去，两年前的训练集在你这平台上能跑现在再用却封我，Kaggle 真有你的。再也不会维护这个 Kaggle 脚本。。。
 
 
 ## SD Trainer Scripts Kaggle Jupyter NoteBook
@@ -173,6 +175,8 @@ SD WebUI All In One 提供本地安装、整合包下载、Hanafubuki 图形管�
 
 >[!Caution]
 >Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
+>![](.github/kaggle_account_suspend.jpg)
+>。。。
 
 
 ## SD Scripts Colab Jupyter NoteBook
@@ -194,6 +198,8 @@ Colab 链接：<a href="https://colab.research.google.com/github/licyk/sd-webui-
 
 >[!Caution]
 >Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
+>![](.github/kaggle_account_suspend.jpg)
+>没见过这么无语的平台。。。
 
 
 ## Stable Diffusion WebUI Colab NoteBook
