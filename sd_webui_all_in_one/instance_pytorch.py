@@ -18,11 +18,53 @@ from sd_webui_all_in_one.pytorch_manager import (
 Mode = Literal["build", "device"]
 
 
-def catalog(mode: Mode) -> dict[str, Any]:
+def catalog(mode: Mode, package: str | None = None, extras: tuple[str, ...] = ()) -> dict[str, Any]:
     """返回标准管理目录；设备类别模式不会执行 InvokeAI 的重装钩子。"""
     if mode not in ("build", "device"):
         raise ValueError(f"Unknown PyTorch mode: {mode}")
-    return pytorch_catalog(mode)
+    data = pytorch_catalog(mode)
+    requirements = constraints(package, extras)
+    candidates = compatible(requirements)
+    names = {info["name"] for info in candidates}
+    detected = auto_detect_available_pytorch_type() if mode == "device" else None
+    for item in data["items"]:
+        if mode == "device":
+            choice = find_pytorch_info_for_torch_requirement(item["device_category"], [], detected, candidates=candidates) if candidates else None
+            item["supported"] = choice is not None
+            if choice:
+                item["description"] = choice["name"]
+        else:
+            item["supported"] = item["name"] in names
+        if not item["supported"]:
+            item["recommended"] = False
+            item["details"]["reason"] = "No compatible build for this environment and package"
+    if mode == "build":
+        try:
+            auto = resolve(mode, None, requirements)
+        except (ValueError, RuntimeError):
+            auto = None
+        for item in data["items"]:
+            item["recommended"] = bool(auto and item["name"] == auto["name"] and item["supported"])
+    recommended = next((item for item in data["items"] if item["recommended"]), None)
+    data["automatic_selection_available"] = bool(recommended)
+    if recommended:
+        data["automatic_selection_preview"]["selection_id"] = recommended["id"]
+    else:
+        data["automatic_selection_preview"] = None
+    return data
+
+
+def constraints(package: str | None, extras: tuple[str, ...]) -> tuple[Requirement, ...]:
+    """从目标实例主包提取有效依赖。"""
+    from sd_webui_all_in_one.instance_packages import InstancePackages
+
+    if not package:
+        return ()
+    active = InstancePackages.metadata(package).requirements(extras)
+    result = tuple(item for item in active if item.normalized_name in {"torch", "torchvision", "torchaudio", "xformers"})
+    if not any(item.normalized_name == "torch" for item in result):
+        raise ValueError(f"{package} has no active torch dependency")
+    return result
 
 
 def inspect() -> dict[str, str | None]:
@@ -42,8 +84,8 @@ def _versions(info: PyTorchVersionInfo) -> dict[str, str]:
     return versions
 
 
-def resolve(mode: Mode, selection: str | None = None, requirements: tuple[Requirement, ...] = ()) -> PyTorchVersionInfo:
-    """指定构建名或设备类别。保留所有相关约束，不用首个版本号替代整个范围。"""
+def compatible(requirements: tuple[Requirement, ...]) -> list[PyTorchVersionInfo]:
+    """筛选平台可用且符合主包约束的构建。"""
     candidates = []
     for info in export_pytorch_list():
         if not info["supported"]:
@@ -51,6 +93,14 @@ def resolve(mode: Mode, selection: str | None = None, requirements: tuple[Requir
         pins = _versions(info)
         if all(req.normalized_name in pins and not req.url and req.specifier.contains(pins[req.normalized_name]) for req in requirements):
             candidates.append(info)
+    return candidates
+
+
+def resolve(mode: Mode, selection: str | None = None, requirements: tuple[Requirement, ...] = ()) -> PyTorchVersionInfo:
+    """指定构建名或设备类别。保留所有相关约束，不用首个版本号替代整个范围。"""
+    candidates = compatible(requirements)
+    if not candidates:
+        raise ValueError(f"No compatible builds for {requirements}")
     if mode == "build":
         if selection:
             for info in candidates:

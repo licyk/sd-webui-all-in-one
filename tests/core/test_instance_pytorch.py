@@ -31,3 +31,16 @@ def test_device_constraints_and_build_selection(monkeypatch):
     actual["torch"] = "2.4.0+cu124"
     with pytest.raises(RuntimeError, match="verification"):
         torch.install(choice, use_uv=True, use_pypi_mirror=False)
+
+
+def test_device_catalog_disables_unsatisfiable_preview(monkeypatch):
+    item = {"device_category": "cpu", "id": "cpu", "recommended": True, "details": {}}
+    monkeypatch.setattr(torch, "pytorch_catalog", lambda _: {"items": [item]})
+    monkeypatch.setattr(torch, "export_pytorch_list", lambda: [])
+    monkeypatch.setattr(torch, "auto_detect_available_pytorch_type", lambda: "cpu")
+    data = torch.catalog("device")
+    assert not data["automatic_selection_available"]
+    assert data["automatic_selection_preview"] is None
+    assert not item["supported"] and item["details"]["reason"]
+    with pytest.raises(ValueError):
+        torch.resolve("build")

@@ -78,14 +78,12 @@ class InstancePackages:
 
         if force and mode != "build":
             raise ValueError("Only build mode supports force")
-        requirements = ()
-        if package:
-            requirements = tuple(item for item in self.metadata(package).requirements(extras) if item.normalized_name in {"torch", "torchvision", "torchaudio", "xformers"})
-            if not any(item.normalized_name == "torch" for item in requirements):
-                raise ValueError(f"{package} has no active torch dependency")
+        requirements = instance_pytorch.constraints(package, extras)
         info = instance_pytorch.resolve(mode, selection, requirements)
         print(f"PyTorch: {info['name']}", flush=True)
-        return instance_pytorch.install(info, use_uv=self.use_uv, use_pypi_mirror=self.use_pypi_mirror, force=force)
+        actual = instance_pytorch.install(info, use_uv=self.use_uv, use_pypi_mirror=self.use_pypi_mirror, force=force)
+        print(f"Verified PyTorch packages: {actual}", flush=True)
+        return actual
 
     def complete(self, name: str, extras: tuple[str, ...] = ()) -> None:
         """补齐主包所选依赖，并锁住现有的 PyTorch 组合和主包。"""
@@ -156,6 +154,8 @@ def _execute(args: argparse.Namespace) -> None:
     packages = InstancePackages(args.use_uv, policy["use_pypi_mirror"])
     if args.action == "pytorch":
         packages.install_pytorch(args.mode, args.selection, package=args.package, extras=tuple(args.extra), force=args.force)
+        if args.package:
+            packages.complete(args.package, tuple(args.extra))
         return
     if args.action == "install":
         packages.install(*args.packages, requirements=args.requirements, constraints=args.constraints, no_deps=args.no_deps, upgrade=args.upgrade)
