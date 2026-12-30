@@ -17,11 +17,8 @@ _✨一键筑基，万象生辉_
     <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/sync_repo.yml">
       <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/sync_repo.yml/badge.svg" alt="Sync">
     </a>
-    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pwsh-lint.yml">
-      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pwsh-lint.yml/badge.svg" alt="Lint">
-    </a>
-    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/check_version.yaml">
-      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/check_version.yaml/badge.svg" alt="Check Installer Version">
+    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/powershell.yml">
+      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/powershell.yml/badge.svg" alt="PowerShell">
     </a>
     <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/release.yml">
       <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/release.yml/badge.svg" alt="Release">
@@ -29,11 +26,8 @@ _✨一键筑基，万象生辉_
     <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pypi-release.yml">
       <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pypi-release.yml/badge.svg" alt="PyPI Release">
     </a>
-    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/py-lint.yml">
-      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/py-lint.yml/badge.svg" alt="Python Lint">
-    </a>
-    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pytest.yml">
-      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/pytest.yml/badge.svg" alt="Pytest">
+    <a href="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/python.yml">
+      <img src="https://github.com/licyk/sd-webui-all-in-one/actions/workflows/python.yml/badge.svg" alt="Python">
     </a>
   </p>
 

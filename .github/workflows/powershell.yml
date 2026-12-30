@@ -1,4 +1,4 @@
-name: PSScript Lint
+name: PowerShell
 
 on:
   push:
@@ -9,14 +9,17 @@ on:
       - '.github/check_installer_param_config.py'
       - '.github/PSScriptAnalyzerSettings.psd1'
       - '.github/pwsh_lint.ps1'
-      - '.github/workflows/pwsh-lint.yml'
-  delete:
-  create:
+      - '.github/workflows/powershell.yml'
+      - 'sd_webui_all_in_one/version.py'
   workflow_dispatch:
 
+concurrency:
+  group: powershell-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  lint-with-PSScriptAnalyzer:
-    name: PSScript Lint
+  PowerShell-Check:
+    name: PowerShell Check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -37,3 +40,8 @@ jobs:
         shell: pwsh
         run: |
           & "${{ github.workspace }}/.github/pwsh_lint.ps1" -Workspace "${{ github.workspace }}"
+
+      - name: Check installer version
+        shell: pwsh
+        run: |
+          & "${{ github.workspace }}/.github/check_installer_version.ps1" -Workspace "${{ github.workspace }}"

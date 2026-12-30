@@ -40,7 +40,7 @@ python-docstring-checker 负责检查文档字符串完整性和参数说明。�
 python -m python_docstring_checker .
 ```
 
-pytest 工作流会在 Python 3.10 到 3.15 上运行：
+Python 工作流（`.github/workflows/python.yml`）在 Linux 上覆盖 Python 3.10 到 3.15，macOS 和 Windows 各跑 3.14。每个 job 先用 uv 建虚拟环境，再依次执行 ty 和 pytest；Ruff 与 docstring checker 只在 Linux 的 3.14 job 执行：
 
 ```bash
 pytest

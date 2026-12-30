@@ -1,0 +1,105 @@
+name: Python
+
+on:
+  push:
+    paths:
+      - "sd_webui_all_in_one/**"
+      - "tests/**"
+      - "conftest.py"
+      - "pyproject.toml"
+      - ".github/actions/finalize-portable/action.yml"
+      - ".github/check_portable_pytorch_type.py"
+      - ".github/run_bounded_process.py"
+      - ".github/workflows/python.yml"
+  pull_request:
+    paths:
+      - "sd_webui_all_in_one/**"
+      - "tests/**"
+      - "conftest.py"
+      - "pyproject.toml"
+      - ".github/actions/finalize-portable/action.yml"
+      - ".github/check_portable_pytorch_type.py"
+      - ".github/run_bounded_process.py"
+      - ".github/workflows/python.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: python-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  Python:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        exclude:
+          - os: macos-latest
+            python-version: "3.10"
+          - os: macos-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.15"
+          - os: windows-latest
+            python-version: "3.10"
+          - os: windows-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.15"
+        include:
+          - os: ubuntu-latest
+            ty-platform: linux
+          - os: macos-latest
+            ty-platform: darwin
+          - os: windows-latest
+            ty-platform: win32
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Create virtual environment
+        shell: bash
+        run: uv venv --seed --python "${{ matrix.python-version }}" .venv
+
+      - name: Install dependencies
+        shell: bash
+        run: uv pip install --python .venv -e . --group dev
+
+      - name: Run Ruff and docstring checker
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        shell: bash
+        run: |
+          uv run --no-project --python .venv python -m ruff check sd_webui_all_in_one
+          uv run --no-project --python .venv python -m python_docstring_checker sd_webui_all_in_one
+
+      - name: Run ty
+        shell: bash
+        run: |
+          uv run --no-project --python .venv python -m ty check sd_webui_all_in_one \
+            --python "${{ github.workspace }}/.venv" \
+            --python-version "${{ matrix.python-version }}" \
+            --python-platform "${{ matrix.ty-platform }}" \
+            --output-format github \
+            --no-progress
+
+      - name: Run pytest
+        shell: bash
+        run: uv run --no-project --python .venv python -m pytest

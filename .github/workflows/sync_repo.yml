@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  Sync-To-Gitee:
+  Sync-Mirrors:
+    name: Sync to Gitee and Gitlab
     runs-on: ubuntu-latest
     steps:
     - name: Sync to Gitee
@@ -18,9 +19,6 @@ jobs:
         source-repo: git@github.com:licyk/sd-webui-all-in-one.git
         destination-repo: git@gitee.com:licyk/sd-webui-all-in-one.git
 
-  Sync-To-Gitlab:
-    runs-on: ubuntu-latest
-    steps:
     - name: Sync to Gitlab
       uses: wearerequired/git-mirror-action@v1.3.1
       env:
