@@ -1,0 +1,109 @@
+"""供实例安装脚本组合使用的包操作。所有读写都针对运行脚本的解释器。"""
+
+import sys
+import runpy
+import argparse
+from dataclasses import dataclass, replace
+from importlib import metadata
+from pathlib import Path
+
+from sd_webui_all_in_one.base_manager.base.mirrors import resolve_auto_mirror_settings
+from sd_webui_all_in_one.mirror_manager import get_pypi_mirror_config
+from sd_webui_all_in_one.package_analyzer import Requirement, get_missing_package_metadata_dependencies
+from sd_webui_all_in_one.pkg_manager import pip_install
+
+
+@dataclass(frozen=True)
+class PackageMetadata:
+    """已安装的发行包及其未经筛选的依赖声明。"""
+
+    name: str
+    version: str
+    requires_dist: tuple[str, ...]
+    provides_extra: tuple[str, ...]
+    requires_python: str | None
+
+    def requirements(self, extras: tuple[str, ...] = ()) -> list[Requirement]:
+        """按当前实例和所选 extras 求值；返回可直接交给安装器的声明。"""
+        result = []
+        for raw in self.requires_dist:
+            item = Requirement.parse(raw)
+            if any(item.applies_to({"extra": extra}) for extra in ("", *extras)):
+                result.append(replace(item, marker=None))
+        return result
+
+
+@dataclass(frozen=True)
+class InstancePackages:
+    """一次操作只解析一次镜像策略，保持 pip、uv 和回退目标一致。"""
+
+    use_uv: bool
+    use_pypi_mirror: bool
+
+    def install(
+        self,
+        *packages: str,
+        requirements: Path | None = None,
+        no_deps: bool = False,
+        upgrade: bool = False,
+        constraints: Path | None = None,
+    ) -> None:
+        """安装包规格或依赖文件，保留约束和免依赖选项。"""
+        if bool(packages) == (requirements is not None):
+            raise ValueError("Provide either package specifications or a requirements file")
+        args = []
+        if upgrade:
+            args.append("--upgrade")
+        if no_deps:
+            args.append("--no-deps")
+        if constraints is not None:
+            args.extend(["--constraint", str(constraints)])
+        if requirements is not None:
+            args.extend(["--requirement", str(requirements)])
+        else:
+            args.extend(packages)
+        pip_install(*args, use_uv=self.use_uv, custom_env=get_pypi_mirror_config(self.use_pypi_mirror))
+
+    @staticmethod
+    def metadata(name: str) -> PackageMetadata:
+        """仅读取发行包记录，不导入应用或设备库。"""
+        dist = metadata.distribution(name)
+        info = dist.metadata
+        return PackageMetadata(name, dist.version, tuple(dist.requires or ()), tuple(info.get_all("Provides-Extra") or ()), info.get("Requires-Python"))
+
+    @staticmethod
+    def check(name: str) -> None:
+        """复核指定主包及其所选 extras 的依赖。"""
+        missing = get_missing_package_metadata_dependencies(name)
+        if missing:
+            raise RuntimeError(f"{name}: {', '.join(missing)}")
+
+
+def register_instance_packages(subparsers: argparse._SubParsersAction) -> None:
+    """注册实例包操作入口。"""
+    parser = subparsers.add_parser("instance-packages", help="实例软件包安装")
+    parser.add_argument("--use-uv", action="store_true")
+    parser.add_argument("--auto-mirror", action="store_true")
+    parser.add_argument("--use-pypi-mirror", action="store_true")
+    actions = parser.add_subparsers(dest="action", required=True)
+    install = actions.add_parser("install")
+    install.add_argument("--requirements", type=Path)
+    install.add_argument("--constraints", type=Path)
+    install.add_argument("--no-deps", action="store_true")
+    install.add_argument("--upgrade", action="store_true")
+    install.add_argument("packages", nargs="*")
+    script = actions.add_parser("script")
+    script.add_argument("entry", type=Path)
+    script.add_argument("args", nargs=argparse.REMAINDER)
+    parser.set_defaults(func=_execute)
+
+
+def _execute(args: argparse.Namespace) -> None:
+    policy = resolve_auto_mirror_settings(auto_mirror=args.auto_mirror, use_pypi_mirror=args.use_pypi_mirror)
+    packages = InstancePackages(args.use_uv, policy["use_pypi_mirror"])
+    if args.action == "install":
+        packages.install(*args.packages, requirements=args.requirements, constraints=args.constraints, no_deps=args.no_deps, upgrade=args.upgrade)
+        return
+    sys.argv = [str(args.entry), *args.args]
+    sys.path.insert(0, str(args.entry.resolve().parent))
+    runpy.run_path(str(args.entry), init_globals={"packages": packages}, run_name="__main__")

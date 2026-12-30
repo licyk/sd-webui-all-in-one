@@ -58,9 +58,8 @@ def pip_install(
 
     if use_uv:
         custom_env["UV_PYTHON"] = Path(sys.executable).as_posix()
-        check_and_update_uv(custom_env=custom_env)
-
         try:
+            check_and_update_uv(custom_env=custom_env)
             if shutil.which("uv"):
                 run_cmd(["uv", "pip", "install", *args], custom_env=custom_env, cwd=cwd)
             else:

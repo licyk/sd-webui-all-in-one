@@ -3,6 +3,7 @@
 import argparse
 
 from sd_webui_all_in_one.version import VERSION
+from sd_webui_all_in_one.instance_packages import register_instance_packages
 from sd_webui_all_in_one.cli_manager.sd_webui_cli import register_sd_webui
 from sd_webui_all_in_one.cli_manager.sd_trainer_cli import register_sd_trainer
 from sd_webui_all_in_one.cli_manager.sd_scripts_cli import register_sd_scripts
@@ -35,6 +36,7 @@ def main() -> None:
     register_rvc_next_webui(subparsers)
     register_mizuoto_tts_webui(subparsers)
     register_manager(subparsers)
+    register_instance_packages(subparsers)
 
     # 执行解析
     args = parser.parse_args()
