@@ -2,13 +2,6 @@
 
 `sd_webui_all_in_one/` 是项目的 Python 内核，负责 WebUI / 训练工具的安装、启动、更新、模型管理、镜像配置、PyTorch 版本选择、下载、内网穿透和环境检查。CLI、Notebook 和 Installer 生成的管理脚本都会依赖这部分能力。
 
-## 2.6.31 实例管理接口变更
-
-- 安装前可用 `package.versions` 查询 PyPI 版本和目标 Python 的兼容性。安装向导可以保留“最新”选项，直到安装时再解析版本。
-- 用目标实例的解释器执行 `python -m sd_webui_all_in_one instance-packages script install.py`。脚本可用 `packages.install(..., no_deps=True)` 安装主包，用 `packages.metadata(name).requirements(extras)` 读取当前环境适用的依赖，再用 `packages.complete(name, extras)` 补齐依赖。解析冲突时应检查任务输出，避免解除主包和已安装 PyTorch 组件的版本约束。
-- `pytorch.catalog` 支持按构建或设备类别选型。脚本可用 `packages.install_pytorch("device", "cpu", package=name)` 按主包要求安装 CPU 组合。使用 uv 失败后回退到 pip 时沿用实例的镜像和安装选项。
-- 使用标准输出传输协议消息的宿主可设置 `SD_WEBUI_ALL_IN_ONE_LOGGER_STREAM=stderr`，让日志写入标准错误。
-
 ## 入口与命令
 
 Python 包入口定义在 `pyproject.toml`：
@@ -33,11 +26,16 @@ Python 包入口定义在 `pyproject.toml`：
 
 新增 CLI 能力时，应优先放在对应产品的 `cli_manager/*_cli.py` 中，再由注册函数挂到根命令。
 
+`instance-packages` 是例外：它由 `instance_packages.py` 的 `register_instance_packages` 注册，直接操作运行脚本的解释器，不属于某个产品的 CLI。用目标实例的解释器执行 `python -m sd_webui_all_in_one instance-packages script install.py`，脚本通过注入的 `packages` 对象管理当前环境的依赖：
+
+- `packages.install(..., no_deps=True)` 安装主包，`packages.metadata(name).requirements(extras)` 读取当前环境适用的依赖，`packages.complete(name, extras)` 在锁住主包和已安装 PyTorch 组件的前提下补齐依赖。解析冲突时应检查任务输出，避免解除这些版本约束。
+- `packages.install_pytorch("device", "cpu", package=name)` 按主包要求安装指定设备类别的组合，`pytorch.catalog` 支持按构建或设备类别选型。uv 安装失败回退到 pip 时沿用实例的镜像和安装选项。
+
 ## 模块职责
 
 | 模块 | 职责 |
 | --- | --- |
-| `base_manager/` | 各产品的安装、更新、启动、分支切换、模型和扩展管理基础能力。各产品共用的启动参数目录解析与发现位于 `base_manager/launch_arguments/`。 |
+| `base_manager/` | 各产品的安装、更新、启动、分支切换、模型和扩展管理基础能力。各产品共用的启动参数目录解析与发现位于 `base_manager/launch_arguments/`。PyPI 版本与目标 Python 兼容性查询（API 方法 `package.versions`）位于 `base_manager/version_manager/`，安装向导可以保留“最新”选项，直到安装时再解析版本。 |
 | `cli_manager/` | CLI 参数解析、子命令注册和对 `base_manager/` 的命令行封装。 |
 | `notebook_manager/` | 面向 Colab / Kaggle 的 Manager 类，封装 Notebook 中常用安装、运行、挂载和下载流程。 |
 | `downloader/` | 统一下载入口，支持 requests、urllib、Aria2、多线程和压缩包下载解压。 |
@@ -63,7 +61,7 @@ Python 包入口定义在 `pyproject.toml`：
 ## 维护约定
 
 - 路径处理优先使用 `pathlib.Path`，只有传给外部命令或环境变量时再转成字符串。
-- 日志使用 `sd_webui_all_in_one.logger.get_logger()`，不要随意混用临时 logger。
+- 日志使用 `sd_webui_all_in_one.logger.get_logger()`，不要随意混用临时 logger。使用标准输出传输协议消息的宿主可设置 `SD_WEBUI_ALL_IN_ONE_LOGGER_STREAM=stderr`，让日志写入标准错误。
 - 外部命令执行优先走 `sd_webui_all_in_one.cmd.run_cmd()`，方便统一日志、错误和命令预处理。
 - 文件下载优先走 `downloader.download_file()` 或 `download_archive_and_unpack()`，避免每个模块自己实现下载。
 - 下载后端中 `aria2` 仍是功能最完整的首选；`requests` 使用 aria2-like 的 `split`、`max_connection_per_server`、`min_split_size`、`piece_length` 模型支持 HTTP Range 分片下载、控制文件优先恢复、断点续传和分片级重试。探测确认远端不支持 Range 时，全新任务自动降级为单流；已有断点默认由 `always_resume=True` 保护并报错保留，只有显式关闭该选项且达到 `max_resume_failure_tries` 策略时才会丢弃进度重头下载。`urllib` 作为无第三方依赖时的单连接兼容 fallback。
