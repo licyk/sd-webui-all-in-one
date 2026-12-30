@@ -22,7 +22,8 @@ jobs:
     # 两个步骤共用工作目录, 第二步要清理上一步的克隆, 否则 git clone 会因目标目录已存在而失败
     - name: Clean mirror workspace
       shell: bash
-      run: rm -rf "${{ github.workspace }}/sd-webui-all-in-one.git"
+      # 镜像步骤在容器内以 root 运行, 留下的文件需要 sudo 才能删除
+      run: sudo rm -rf "${{ github.workspace }}/sd-webui-all-in-one.git"
 
     - name: Sync to Gitlab
       uses: wearerequired/git-mirror-action@v1.3.1
