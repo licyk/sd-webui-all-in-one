@@ -7,8 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  Sync-Mirrors:
-    name: Sync to Gitee and Gitlab
+  Sync-To-Gitee:
     runs-on: ubuntu-latest
     steps:
     - name: Sync to Gitee
@@ -19,12 +18,9 @@ jobs:
         source-repo: git@github.com:licyk/sd-webui-all-in-one.git
         destination-repo: git@gitee.com:licyk/sd-webui-all-in-one.git
 
-    # 两个步骤共用工作目录, 第二步要清理上一步的克隆, 否则 git clone 会因目标目录已存在而失败
-    - name: Clean mirror workspace
-      shell: bash
-      # 镜像步骤在容器内以 root 运行, 留下的文件需要 sudo 才能删除
-      run: sudo rm -rf "${{ github.workspace }}/sd-webui-all-in-one.git"
-
+  Sync-To-Gitlab:
+    runs-on: ubuntu-latest
+    steps:
     - name: Sync to Gitlab
       uses: wearerequired/git-mirror-action@v1.3.1
       env:
