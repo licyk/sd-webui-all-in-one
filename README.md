@@ -159,8 +159,8 @@ SD WebUI All In One 提供本地安装、整合包下载、Hanafubuki 图形管�
 >[使用 Kaggle 进行模型训练 - licyk的小窝](https://licyk.netlify.app/2025/01/16/use-kaggle-to-training-sd-model)
 
 >[!Caution]
->Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
->![](.github/kaggle_account_suspend.jpg)
+>Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！  
+>![](.github/kaggle_account_suspend.jpg)  
 >谁爱用就用去，两年前的训练集在你这平台上能跑现在再用却封我，Kaggle 真有你的。再也不会维护这个 Kaggle 脚本。。。
 
 
@@ -174,8 +174,8 @@ SD WebUI All In One 提供本地安装、整合包下载、Hanafubuki 图形管�
 >2. 该 NoteBook 相对于 [SD Scripts Kaggle Jupyter NoteBook](#sd-scripts-kaggle-jupyter-notebook)，在配置环境部分有点区别，并且使用的命令也有些改变，如果需要旧版可使用 [SD Scripts Kaggle Jupyter NoteBook](#sd-scripts-kaggle-jupyter-notebook)。
 
 >[!Caution]
->Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
->![](.github/kaggle_account_suspend.jpg)
+>Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！  
+>![](.github/kaggle_account_suspend.jpg)  
 >。。。
 
 
@@ -197,9 +197,11 @@ Colab 链接：<a href="https://colab.research.google.com/github/licyk/sd-webui-
 Colab 链接：<a href="https://colab.research.google.com/github/licyk/sd-webui-all-in-one/blob/main/notebook/hdm_train_kaggle.ipynb" target="_parent"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
 
 >[!Caution]
->Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！
->![](.github/kaggle_account_suspend.jpg)
->没见过这么无语的平台。。。
+>Kaggle 不允许上传 NSFW 的内容，尝试上传包含 NSFW 图片的训练集将导致 Kaggle 账号被封禁！  
+>![](.github/kaggle_account_suspend.jpg)  
+>没见过这么无语的平台。。。  
+>![](.github/emotion.jpg)  
+>祝好
 
 
 ## Stable Diffusion WebUI Colab NoteBook
