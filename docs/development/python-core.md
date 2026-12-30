@@ -2,6 +2,13 @@
 
 `sd_webui_all_in_one/` 是项目的 Python 内核，负责 WebUI / 训练工具的安装、启动、更新、模型管理、镜像配置、PyTorch 版本选择、下载、内网穿透和环境检查。CLI、Notebook 和 Installer 生成的管理脚本都会依赖这部分能力。
 
+## 2.6.31 实例管理接口变更
+
+- 安装前可用 `package.versions` 查询 PyPI 版本和目标 Python 的兼容性。安装向导可以保留“最新”选项，直到安装时再解析版本。
+- 用目标实例的解释器执行 `python -m sd_webui_all_in_one instance-packages script install.py`。脚本可用 `packages.install(..., no_deps=True)` 安装主包，用 `packages.metadata(name).requirements(extras)` 读取当前环境适用的依赖，再用 `packages.complete(name, extras)` 补齐依赖。解析冲突时应检查任务输出，避免解除主包和已安装 PyTorch 组件的版本约束。
+- `pytorch.catalog` 支持按构建或设备类别选型。脚本可用 `packages.install_pytorch("device", "cpu", package=name)` 按主包要求安装 CPU 组合。使用 uv 失败后回退到 pip 时沿用实例的镜像和安装选项。
+- 使用标准输出传输协议消息的宿主可设置 `SD_WEBUI_ALL_IN_ONE_LOGGER_STREAM=stderr`，让日志写入标准错误。
+
 ## 入口与命令
 
 Python 包入口定义在 `pyproject.toml`：

@@ -31,11 +31,11 @@ def test_uv_setup_failure_preserves_install_options(monkeypatch, tmp_path):
     assert env["UV_PYTHON"] == Path(sys.executable).as_posix()
 
 
-def _wheel(root, name, requires=""):
-    path = root / f"{name}-1.0-py3-none-any.whl"
-    info = f"{name}-1.0.dist-info"
+def _wheel(root, name, requires="", version="1.0"):
+    path = root / f"{name}-{version}-py3-none-any.whl"
+    info = f"{name}-{version}.dist-info"
     with ZipFile(path, "w") as archive:
-        archive.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n{requires}")
+        archive.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n{requires}")
         archive.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
         archive.writestr(f"{info}/RECORD", "".join(f"{item},,\n" for item in [*archive.namelist(), f"{info}/RECORD"]))
     return path
@@ -79,3 +79,35 @@ packages.check("sample-app[web]")
     )
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2]), PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1")
     subprocess.run([python, "-m", "sd_webui_all_in_one", "instance-packages", "script", script, main, core, web], cwd=tmp_path, env=env, check=True)
+
+
+def test_completion_cannot_replace_torch_through_a_transitive_dependency(tmp_path):
+    target = tmp_path / "target"
+    venv.create(target, with_pip=True)
+    python = target / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    installed = _wheel(tmp_path, "torch")
+    replacement = _wheel(tmp_path, "torch", version="2.0")
+    plugin = _wheel(tmp_path, "plugin", f"Requires-Dist: torch @ {replacement.as_uri()}\n")
+    main = _wheel(tmp_path, "sample_app", f"Requires-Dist: plugin @ {plugin.as_uri()}\n")
+    script = tmp_path / "conflict.py"
+    script.write_text(
+        """
+import sys
+from sd_webui_all_in_one import pkg_manager
+pkg_manager.check_and_update_pip = lambda **_: None
+packages.install(*sys.argv[1:], no_deps=True)
+packages.complete("sample-app")
+""",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2]), PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1")
+    result = subprocess.run(
+        [python, "-m", "sd_webui_all_in_one", "instance-packages", "script", script, installed, main],
+        cwd=tmp_path,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    assert result.returncode != 0
+    assert b"ResolutionImpossible" in result.stdout, result.stdout
+    subprocess.run([python, "-c", "from importlib.metadata import version; assert version('torch') == '1.0'"], check=True)
