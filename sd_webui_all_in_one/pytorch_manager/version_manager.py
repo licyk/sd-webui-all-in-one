@@ -437,6 +437,7 @@ def find_pytorch_info_for_torch_requirement(
     device_category: PyTorchDeviceTypeCategory,
     torch_specs: list[tuple[str, str]],
     preferred_dtype: PyTorchDeviceType | None = None,
+    candidates: list[PyTorchVersionInfo] | None = None,
 ) -> PyTorchVersionInfo | None:
     """在 PyTorch 版本表中查找满足 torch 版本约束且支持当前设备的最佳版本组合
 
@@ -501,7 +502,7 @@ def find_pytorch_info_for_torch_requirement(
         preferred_dtype = resolve_pytorch_device_type(preferred_dtype)
 
     best: PyTorchVersionInfo | None = None
-    for info in export_pytorch_list():
+    for info in export_pytorch_list() if candidates is None else candidates:
         if not info["supported"] or _get_pytorch_device_category(info["dtype"]) != device_category:
             continue
         torch_ver = _extract_torch_version(info.get("torch_ver") or "")

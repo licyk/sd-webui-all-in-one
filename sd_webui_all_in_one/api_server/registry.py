@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from sd_webui_all_in_one.instance_pytorch import catalog as instance_pytorch_catalog
 from sd_webui_all_in_one.base_manager.library_catalog import (
     model_library_catalog,
     pytorch_catalog,
@@ -463,6 +464,7 @@ def _register_shared_methods(methods: dict[str, Callable[..., Any] | ApiMethodSp
         "pytorch.device_types": get_available_pytorch_device_type,
         "pytorch.device_category": auto_detect_pytorch_device_category,
         "pytorch.library": export_pytorch_list,
+        "pytorch.catalog": instance_pytorch_catalog,
         "system.proxy.get": get_system_proxy_address,
         "system.proxy.test": test_proxy_connectivity,
         "system.proxy.set": set_proxy,

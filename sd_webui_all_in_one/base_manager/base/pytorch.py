@@ -21,6 +21,7 @@ from sd_webui_all_in_one.pytorch_manager import (
     get_gpu_list,
     normalize_pytorch_version_suffix,
     resolve_pytorch_selection,
+    PyTorchVersionInfo,
     PyTorchDeviceType,
     PyTorchDeviceTypeCategory,
 )
@@ -384,6 +385,27 @@ def uninstall_stale_pytorch_packages(
     run_cmd([Path(sys.executable).as_posix(), "-m", "pip", "uninstall", *stale_names, "-y"])
 
 
+def install_pytorch_build(info: PyTorchVersionInfo, use_pypi_mirror: bool, use_uv: bool, enable_force_reinstall: bool = False) -> None:
+    """按版本表中的确切组合安装，不触发特定应用的更新或快照。"""
+    custom_env = generate_uv_and_pip_env_mirror_config(
+        index_url=info["index_mirror"]["mirror"] if use_pypi_mirror else info["index_mirror"]["official"],
+        extra_index_url=info["extra_index_mirror"]["mirror"] if use_pypi_mirror else info["extra_index_mirror"]["official"],
+        find_links=info["find_links"]["mirror"] if use_pypi_mirror else info["find_links"]["official"],
+    )
+    if _has_prerelease_extras_requirement(info["torch_ver"]):
+        custom_env["UV_PRERELEASE"] = "allow"
+    logger.info("安装 PyTorch 中")
+    install_pytorch_with_fallback(
+        torch_package=info["torch_ver"],
+        xformers_package=info["xformers_ver"],
+        custom_env=custom_env,
+        use_uv=use_uv,
+        force_reinstall=enable_force_reinstall,
+    )
+    if enable_force_reinstall:
+        uninstall_stale_pytorch_packages(info["torch_ver"], info["xformers_ver"])
+
+
 def reinstall_pytorch(
     pytorch_name: str | None = None,
     pytorch_index: int | None = None,
@@ -420,23 +442,7 @@ def reinstall_pytorch(
             pytorch_name=input_name,
             pytorch_index=input_index,
         )
-        custom_env = generate_uv_and_pip_env_mirror_config(
-            index_url=info["index_mirror"]["mirror"] if use_pypi_mirror else info["index_mirror"]["official"],
-            extra_index_url=info["extra_index_mirror"]["mirror"] if use_pypi_mirror else info["extra_index_mirror"]["official"],
-            find_links=info["find_links"]["mirror"] if use_pypi_mirror else info["find_links"]["official"],
-        )
-        if _has_prerelease_extras_requirement(info["torch_ver"]):
-            custom_env["UV_PRERELEASE"] = "allow"
-        logger.info("安装 PyTorch 中")
-        install_pytorch_with_fallback(
-            torch_package=info["torch_ver"],
-            xformers_package=info["xformers_ver"],
-            custom_env=custom_env,
-            use_uv=use_uv,
-            force_reinstall=enable_force_reinstall,
-        )
-        if enable_force_reinstall:
-            uninstall_stale_pytorch_packages(info["torch_ver"], info["xformers_ver"])
+        install_pytorch_build(info, use_pypi_mirror, use_uv, enable_force_reinstall)
 
     def _get_torch_and_xformers_ver() -> tuple[str | None, str | None]:
         return (get_package_version_from_library("torch"), get_package_version_from_library("xformers"))

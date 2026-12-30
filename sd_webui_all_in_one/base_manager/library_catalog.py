@@ -109,13 +109,13 @@ def pytorch_catalog(webui_type: str) -> dict[str, Any]:
             "is_compatible": False,
             "message": f"PyTorch compatibility inspection failed: {error}",
         }
-    if webui_type == "invokeai":
+    if webui_type in ("invokeai", "device"):
         detected = auto_detect_pytorch_device_category()
         items = [
             {
-                "id": f"invokeai-category:{category}",
+                "id": f"{webui_type}-category:{category}",
                 "name": category.upper(),
-                "description": f"InvokeAI {category} package category",
+                "description": f"{category.upper()} package category" if webui_type == "device" else f"InvokeAI {category} package category",
                 "device_type": None,
                 "device_category": category,
                 "torch_declaration": None,
@@ -126,7 +126,7 @@ def pytorch_catalog(webui_type: str) -> dict[str, Any]:
             }
             for category in PYTORCH_DEVICE_CATEGORY_LIST
         ]
-        preview_id = f"invokeai-category:{detected}"
+        preview_id = f"{webui_type}-category:{detected}"
         available = list(PYTORCH_DEVICE_CATEGORY_LIST)
         detected_type = None
         logger.debug("检测到 InvokeAI 设备类别：%s，可用类别数量：%s", detected, len(available))
@@ -156,12 +156,12 @@ def pytorch_catalog(webui_type: str) -> dict[str, Any]:
         },
         "detected_device_type": detected_type,
         "detected_device_category": detected,
-        "available_device_types": available if webui_type != "invokeai" else [],
-        "available_device_categories": available if webui_type == "invokeai" else [],
+        "available_device_types": available if webui_type not in ("invokeai", "device") else [],
+        "available_device_categories": available if webui_type in ("invokeai", "device") else [],
         "automatic_selection_available": True,
         "automatic_selection_preview": {
             "selection_id": preview_id,
-            "explanation": f"Detected {'InvokeAI category' if webui_type == 'invokeai' else 'device type'} {detected or detected_type}",
+            "explanation": f"Detected {'InvokeAI category' if webui_type == 'invokeai' else 'device'} {detected or detected_type}",
         },
         "items": _unique(items, "PyTorch"),
         "details": {},

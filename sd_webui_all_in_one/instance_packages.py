@@ -71,6 +71,19 @@ class InstancePackages:
             env.pop(key, None)
         pip_install(*args, use_uv=self.use_uv, custom_env=env, auto_tool_mirror=False)
 
+    def install_pytorch(self, mode, selection=None, *, package=None, extras=(), force=False):
+        """按构建或设备类别安装，可选主包约束。"""
+        from sd_webui_all_in_one import instance_pytorch
+
+        requirements = ()
+        if package:
+            requirements = tuple(item for item in self.metadata(package).requirements(extras) if item.normalized_name in {"torch", "torchvision", "torchaudio", "xformers"})
+            if not any(item.normalized_name == "torch" for item in requirements):
+                raise ValueError(f"{package} has no active torch dependency")
+        info = instance_pytorch.resolve(mode, selection, requirements)
+        print(f"PyTorch: {info['name']}", flush=True)
+        return instance_pytorch.install(info, use_uv=self.use_uv, use_pypi_mirror=self.use_pypi_mirror, force=force)
+
     @staticmethod
     def metadata(name: str) -> PackageMetadata:
         """仅读取发行包记录，不导入应用或设备库。"""
@@ -99,6 +112,12 @@ def register_instance_packages(subparsers: argparse._SubParsersAction) -> None:
     install.add_argument("--no-deps", action="store_true")
     install.add_argument("--upgrade", action="store_true")
     install.add_argument("packages", nargs="*")
+    torch = actions.add_parser("pytorch")
+    torch.add_argument("--mode", choices=["device", "build"], required=True)
+    torch.add_argument("--selection")
+    torch.add_argument("--package")
+    torch.add_argument("--extra", action="append", default=[])
+    torch.add_argument("--force", action="store_true")
     script = actions.add_parser("script")
     script.add_argument("entry", type=Path)
     script.add_argument("args", nargs=argparse.REMAINDER)
@@ -108,6 +127,9 @@ def register_instance_packages(subparsers: argparse._SubParsersAction) -> None:
 def _execute(args: argparse.Namespace) -> None:
     policy = resolve_auto_mirror_settings(auto_mirror=args.auto_mirror, use_pypi_mirror=args.use_pypi_mirror)
     packages = InstancePackages(args.use_uv, policy["use_pypi_mirror"])
+    if args.action == "pytorch":
+        packages.install_pytorch(args.mode, args.selection, package=args.package, extras=tuple(args.extra), force=args.force)
+        return
     if args.action == "install":
         packages.install(*args.packages, requirements=args.requirements, constraints=args.constraints, no_deps=args.no_deps, upgrade=args.upgrade)
         return
