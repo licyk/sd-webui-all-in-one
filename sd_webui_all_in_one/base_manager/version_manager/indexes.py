@@ -283,6 +283,8 @@ def fetch_pypi_versions(
     从 PyPI JSON API 获取软件包版本列表
 
     Args:
+        python_version: 用于检查发行文件兼容性的目标 Python 版本。
+        detect_current: 未指定当前版本时是否读取本机已安装版本。
         package_name (str):
             PyPI 软件包名称
         current_version (str | None):
@@ -349,7 +351,19 @@ def parse_pypi_versions(
     python_version: str | None = None,
     current_version: str | None = None,
 ) -> list[PackageVersionInfo]:
-    """解析宿主下载的 PyPI JSON。可选性只检查发行文件和目标 Python，不保证平台兼容。"""
+    """解析宿主下载的 PyPI JSON。可选性只检查发行文件和目标 Python，不保证平台兼容。
+
+    Args:
+        payload: PyPI JSON API 返回的包信息。
+        python_version: 用于检查发行文件兼容性的目标 Python 版本。
+        current_version: 用于标记已安装项的版本号。
+
+    Returns:
+        按版本排序的发行信息列表。
+
+    Raises:
+        ValueError: 缺少有效的 releases 映射。
+    """
     if not isinstance(payload, dict) or not isinstance(payload.get("releases"), dict):
         raise ValueError("Invalid PyPI releases")
     target = Version.parse(python_version) if python_version else None

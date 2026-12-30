@@ -37,6 +37,7 @@ def pip_install(
     """使用 Pip / uv 安装 Python 软件包
 
     Args:
+        auto_tool_mirror: 更新 pip 和 uv 时是否自动选择镜像源。
         *args (Any):
             要安装的 Python 软件包 (可使用 Pip / uv 命令行参数, 如`--upgrade`, `--force-reinstall`)
         use_uv (bool):

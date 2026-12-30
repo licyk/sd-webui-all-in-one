@@ -455,6 +455,7 @@ def find_pytorch_info_for_torch_requirement(
     6. 同一设备类型下, torch 本地构建版本更新 (如 rocm10.2.0 优先于 rocm10.1.0)
 
     Args:
+        candidates: 已根据平台和主包约束筛选的候选构建。
         device_category (PyTorchDeviceTypeCategory):
             设备分类
         torch_specs (list[tuple[str, str]]):

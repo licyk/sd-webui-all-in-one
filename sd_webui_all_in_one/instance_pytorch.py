@@ -19,7 +19,19 @@ Mode = Literal["build", "device"]
 
 
 def catalog(mode: Mode, package: str | None = None, extras: tuple[str, ...] = ()) -> dict[str, Any]:
-    """返回标准管理目录；设备类别模式不会执行 InvokeAI 的重装钩子。"""
+    """返回标准管理目录；设备类别模式不会执行 InvokeAI 的重装钩子。
+
+    Args:
+        mode: 按构建名（build）或设备类别（device）选择。
+        package: 提供依赖约束的实例主包名，省略时不限制。
+        extras: 参与依赖解析的可选功能集合。
+
+    Returns:
+        包含候选项、支持状态与推荐项的管理目录。
+
+    Raises:
+        ValueError: 选型模式无效或主包未声明有效的 torch 依赖。
+    """
     if mode not in ("build", "device"):
         raise ValueError(f"Unknown PyTorch mode: {mode}")
     data = pytorch_catalog(mode)
@@ -55,7 +67,18 @@ def catalog(mode: Mode, package: str | None = None, extras: tuple[str, ...] = ()
 
 
 def constraints(package: str | None, extras: tuple[str, ...]) -> tuple[Requirement, ...]:
-    """从目标实例主包提取有效依赖。"""
+    """从目标实例主包提取有效依赖。
+
+    Args:
+        package: 提供依赖约束的实例主包名，省略时不限制。
+        extras: 参与依赖解析的可选功能集合。
+
+    Returns:
+        生效的组件依赖，未指定主包时返回空元组。
+
+    Raises:
+        ValueError: 指定的主包未声明有效的 torch 依赖。
+    """
     from sd_webui_all_in_one.instance_packages import InstancePackages
 
     if not package:
@@ -68,7 +91,11 @@ def constraints(package: str | None, extras: tuple[str, ...]) -> tuple[Requireme
 
 
 def inspect() -> dict[str, str | None]:
-    """从实例元数据读取版本，不加载动态库。"""
+    """从实例元数据读取版本，不加载动态库。
+
+    Returns:
+        各组件的已安装版本，未安装时为 None。
+    """
     return {name: get_package_version_from_library(name) for name in ("torch", "torchvision", "torchaudio", "xformers")}
 
 
@@ -85,7 +112,14 @@ def _versions(info: PyTorchVersionInfo) -> dict[str, str]:
 
 
 def compatible(requirements: tuple[Requirement, ...]) -> list[PyTorchVersionInfo]:
-    """筛选平台可用且符合主包约束的构建。"""
+    """筛选平台可用且符合主包约束的构建。
+
+    Args:
+        requirements: 主包对 PyTorch 及关联组件的有效约束。
+
+    Returns:
+        满足全部约束的候选构建。
+    """
     candidates = []
     for info in export_pytorch_list():
         if not info["supported"]:
@@ -97,7 +131,19 @@ def compatible(requirements: tuple[Requirement, ...]) -> list[PyTorchVersionInfo
 
 
 def resolve(mode: Mode, selection: str | None = None, requirements: tuple[Requirement, ...] = ()) -> PyTorchVersionInfo:
-    """指定构建名或设备类别。保留所有相关约束，不用首个版本号替代整个范围。"""
+    """指定构建名或设备类别。保留所有相关约束，不用首个版本号替代整个范围。
+
+    Args:
+        mode: 按构建名（build）或设备类别（device）选择。
+        selection: 指定构建名或设备类别，省略时自动选择。
+        requirements: 主包对 PyTorch 及关联组件的有效约束。
+
+    Returns:
+        符合指定条件的构建信息。
+
+    Raises:
+        ValueError: 没有可用的匹配构建。
+    """
     candidates = compatible(requirements)
     if not candidates:
         raise ValueError(f"No compatible builds for {requirements}")
@@ -117,7 +163,21 @@ def resolve(mode: Mode, selection: str | None = None, requirements: tuple[Requir
 
 
 def install(info: PyTorchVersionInfo, *, use_uv: bool, use_pypi_mirror: bool, force: bool = False) -> dict[str, str | None]:
-    """安装或修复选择的组合并核对实际版本与本地构建后缀。"""
+    """安装或修复选择的组合并核对实际版本与本地构建后缀。
+
+    Args:
+        info: 版本目录中选定的构建及其安装源。
+        use_uv: 是否优先使用 uv 安装。
+        use_pypi_mirror: 是否使用镜像源。
+        force: 是否强制重装选定的构建。
+
+    Returns:
+        校验后的组件名和已安装版本，缺失组件的版本为 None。
+
+    Raises:
+        ValueError: 所选构建未固定 torch 版本。
+        RuntimeError: 安装后的组件版本与目标不符。
+    """
     pins = _versions(info)
     if "torch" not in pins:
         raise ValueError("Missing torch pin")

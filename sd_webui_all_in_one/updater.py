@@ -36,6 +36,7 @@ def check_and_update_uv(
     """检查 uv 版本并尝试更新
 
     Args:
+        auto_mirror: 更新工具时是否自动选择镜像源。
         custom_env (dict[str, str] | None):
             自定义环境变量
 
@@ -75,6 +76,7 @@ def check_and_update_pip(
     """检查 Pip 版本并尝试更新
 
     Args:
+        auto_mirror: 更新工具时是否自动选择镜像源。
         custom_env (dict[str, str] | None):
             自定义环境变量
 

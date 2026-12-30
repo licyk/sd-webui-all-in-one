@@ -386,7 +386,14 @@ def uninstall_stale_pytorch_packages(
 
 
 def install_pytorch_build(info: PyTorchVersionInfo, use_pypi_mirror: bool, use_uv: bool, enable_force_reinstall: bool = False) -> None:
-    """按版本表中的确切组合安装，不触发特定应用的更新或快照。"""
+    """按版本表中的确切组合安装，不触发特定应用的更新或快照。
+
+    Args:
+        info: 版本目录中选定的构建及其安装源。
+        use_pypi_mirror: 是否使用镜像源。
+        use_uv: 是否优先使用 uv 安装。
+        enable_force_reinstall: 是否强制重新安装已有组件。
+    """
     custom_env = generate_uv_and_pip_env_mirror_config(
         index_url=info["index_mirror"]["mirror"] if use_pypi_mirror else info["index_mirror"]["official"],
         extra_index_url=info["extra_index_mirror"]["mirror"] if use_pypi_mirror else info["extra_index_mirror"]["official"],

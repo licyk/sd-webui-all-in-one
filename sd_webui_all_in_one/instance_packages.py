@@ -26,7 +26,14 @@ class PackageMetadata:
     requires_python: str | None
 
     def requirements(self, extras: tuple[str, ...] = ()) -> list[Requirement]:
-        """按当前实例和所选 extras 求值；返回可直接交给安装器的声明。"""
+        """按当前实例和所选 extras 求值；返回可直接交给安装器的声明。
+
+        Args:
+            extras: 参与依赖解析的可选功能集合。
+
+        Returns:
+            当前环境中生效的依赖，已移除条件表达式。
+        """
         result = []
         for raw in self.requires_dist:
             item = Requirement.parse(raw)
@@ -50,7 +57,18 @@ class InstancePackages:
         upgrade: bool = False,
         constraints: Path | None = None,
     ) -> None:
-        """安装包规格或依赖文件，保留约束和免依赖选项。"""
+        """安装包规格或依赖文件，保留约束和免依赖选项。
+
+        Args:
+            *packages: 传给安装器的包规格或本地 wheel 路径。
+            requirements: 包含待安装包的依赖文件，与包规格二选一。
+            no_deps: 是否跳过依赖安装。
+            upgrade: 是否升级已安装的包。
+            constraints: 限制解析版本的约束文件。
+
+        Raises:
+            ValueError: 包规格与依赖文件同时提供或均未提供。
+        """
         if bool(packages) == (requirements is not None):
             raise ValueError("Provide either package specifications or a requirements file")
         args = []
@@ -73,7 +91,22 @@ class InstancePackages:
         pip_install(*args, use_uv=self.use_uv, custom_env=env, auto_tool_mirror=False)
 
     def install_pytorch(self, mode, selection=None, *, package=None, extras=(), force=False):
-        """按构建或设备类别安装，可选主包约束。"""
+        """按构建或设备类别安装，可选主包约束。
+
+        Args:
+            mode: 按构建名（build）或设备类别（device）选择。
+            selection: 指定构建名或设备类别，省略时自动选择。
+            package: 提供依赖约束的实例主包名，省略时不限制。
+            extras: 参与依赖解析的可选功能集合。
+            force: 是否强制重装选定的构建。
+
+        Returns:
+            校验后的组件名和已安装版本，缺失组件的版本为 None。
+
+        Raises:
+            ValueError: 设备类别模式下请求强制重装或找不到兼容构建。
+            RuntimeError: 安装结果与选定版本不符。
+        """
         from sd_webui_all_in_one import instance_pytorch
 
         if force and mode != "build":
@@ -86,7 +119,16 @@ class InstancePackages:
         return actual
 
     def complete(self, name: str, extras: tuple[str, ...] = ()) -> None:
-        """补齐主包所选依赖，并锁住现有的 PyTorch 组合和主包。"""
+        """补齐主包所选依赖，并锁住现有的 PyTorch 组合和主包。
+
+        Args:
+            name: 实例环境中的发行包名称。
+            extras: 参与依赖解析的可选功能集合。
+
+        Raises:
+            ValueError: 主包依赖与已安装的 PyTorch 组件冲突。
+            RuntimeError: 受保护版本发生变化或依赖未补齐。
+        """
         from sd_webui_all_in_one import instance_pytorch
 
         main = self.metadata(name)
@@ -111,21 +153,39 @@ class InstancePackages:
 
     @staticmethod
     def metadata(name: str) -> PackageMetadata:
-        """仅读取发行包记录，不导入应用或设备库。"""
+        """仅读取发行包记录，不导入应用或设备库。
+
+        Args:
+            name: 实例环境中的发行包名称。
+
+        Returns:
+            发行包的版本、依赖、可选功能与 Python 版本要求。
+        """
         dist = metadata.distribution(name)
         info = dist.metadata
-        return PackageMetadata(name, dist.version, tuple(dist.requires or ()), tuple(info.get_all("Provides-Extra") or ()), info.get("Requires-Python"))
+        return PackageMetadata(name, dist.version, tuple(dist.requires or ()), tuple(info.get_all("Provides-Extra") or ()), next(iter(info.get_all("Requires-Python") or ()), None))
 
     @staticmethod
     def check(name: str) -> None:
-        """复核指定主包及其所选 extras 的依赖。"""
+        """复核指定主包及其所选 extras 的依赖。
+
+        Args:
+            name: 实例环境中的发行包名称。
+
+        Raises:
+            RuntimeError: 主包缺少所需依赖。
+        """
         missing = get_missing_package_metadata_dependencies(name)
         if missing:
             raise RuntimeError(f"{name}: {', '.join(missing)}")
 
 
 def register_instance_packages(subparsers: argparse._SubParsersAction) -> None:
-    """注册实例包操作入口。"""
+    """注册实例包操作入口。
+
+    Args:
+        subparsers: 接收实例包管理命令的子解析器集合。
+    """
     parser = subparsers.add_parser("instance-packages", help="实例软件包安装")
     parser.add_argument("--use-uv", action="store_true")
     parser.add_argument("--auto-mirror", action="store_true")
